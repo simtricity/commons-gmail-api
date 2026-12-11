@@ -11,7 +11,7 @@
  *   loadClientSecretFile,
  * } from "@simtricity-commons/gmail-api";
  *
- * const dir = `${Deno.env.get("HOME")}/.config/gmail-api`;
+ * const dir = `${Deno.env.get("HOME")}/.simt/gmail-api`;
  * const clientSecret = await loadClientSecretFile(`${dir}/client-secret.json`);
  * const store = new FileTokenStore({ path: `${dir}/credentials.json` });
  * const gmail = await GmailClient.fromStore({ clientSecret, store });

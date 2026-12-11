@@ -81,18 +81,16 @@ export const MODIFY_ENV_DEPRECATED =
   "GMAIL_API_CREDENTIALS_MODIFY is deprecated: it is read only to migrate the old write sign-in.";
 
 /**
- * The CLI's config directory, first set wins: `GMAIL_API_HOME`; `$XDG_CONFIG_HOME/gmail-api`;
- * `~/.config/gmail-api`. Every default path (client secret, credentials, auth and write logs, the
- * old write file to migrate, organise data) is inside it; each per-file variable still wins.
+ * The CLI's config directory: `GMAIL_API_HOME`, else `~/.simt/gmail-api` (the `~/.simt/<tool>/`
+ * convention). Every default path (client secret, credentials, auth and write logs, the old write
+ * file to migrate, organise data) is inside it; each per-file variable still wins.
  */
 export function configDir(): string {
   const explicit = Deno.env.get("GMAIL_API_HOME");
   if (explicit) return explicit;
-  const xdg = Deno.env.get("XDG_CONFIG_HOME");
-  if (xdg) return `${xdg}/gmail-api`;
   // fallback: Windows has no HOME; USERPROFILE is its home, and "." keeps a bare shell working.
   const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
-  return `${home}/.config/gmail-api`;
+  return `${home}/.simt/gmail-api`;
 }
 
 export function contextFromEnv(

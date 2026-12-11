@@ -19,7 +19,7 @@
     ]
   },
   "tasks": {
-    "cli": "GMAIL_API_HOME=$HOME/.simt/gmail-api TYPESAFE_ENV_PATH=$HOME/.simt/typesafe/env deno run --allow-net --allow-env --allow-read --allow-write --allow-run=open,xdg-open cli/checkout.ts",
+    "cli": "TYPESAFE_ENV_PATH=$HOME/.simt/typesafe/env deno run --allow-net --allow-env --allow-read --allow-write --allow-run=open,xdg-open cli/checkout.ts",
     "test": "deno test --allow-read --allow-write --allow-env=COMMONS_DENYLIST,HOME,USERPROFILE,XDG_CONFIG_HOME,GMAIL_API_HOME,GMAIL_ACCOUNT,GMAIL_CLIENT_SECRET_PATH,GMAIL_API_CREDENTIALS,GMAIL_API_CREDENTIALS_MODIFY,GMAIL_API_LOOPBACK_PORT,GMAIL_NO_BROWSER,GMAIL_API_AUTH_LOG --allow-net=127.0.0.1 tests/boundary-test.ts tests/unit-test.ts tests/writes-test.ts tests/readsearch-guard-test.ts tests/scoped-guard-test.ts tests/provenance-test.ts tests/bounce-test.ts tests/token-refresh-test.ts tests/organise-isolation-test.ts tests/replies-test.ts tests/one-sign-in-test.ts tests/sender-test.ts tests/cli-from-test.ts tests/organise/",
     "test:live": "deno test --allow-net --allow-env --allow-read --allow-write tests/live-test.ts",
     "check": "deno check mod.ts organise.ts cli/mod.ts cli/checkout.ts tests/organise/ tests/boundary-test.ts tests/unit-test.ts tests/writes-test.ts tests/readsearch-guard-test.ts tests/scoped-guard-test.ts tests/provenance-test.ts tests/bounce-test.ts tests/token-refresh-test.ts tests/organise-isolation-test.ts tests/replies-test.ts tests/one-sign-in-test.ts tests/sender-test.ts tests/cli-from-test.ts tests/live-test.ts tests/live-write-test.ts examples/thread-attachments.ts examples/organise-triage.ts",

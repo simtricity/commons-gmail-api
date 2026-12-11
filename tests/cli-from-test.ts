@@ -49,7 +49,7 @@ const INVOICE: FixtureMessage = {
 /** A temp HOME holding a full sign-in and a client secret; fetch goes to a fake mailbox. */
 async function withCli(fn: (fake: FakeGmail, out: string[]) => Promise<void>): Promise<void> {
   const dir = await Deno.makeTempDir({ prefix: "gmail-cli-from-" });
-  const cfg = `${dir}/.config/gmail-api`;
+  const cfg = `${dir}/.simt/gmail-api`;
   await Deno.mkdir(cfg, { recursive: true });
   await Deno.writeTextFile(
     `${cfg}/credentials.json`,
@@ -176,13 +176,13 @@ Deno.test("cli sendas: every address with its marks, never a signature body", as
 
 // ── The config directory (publishing the CLI) ──────────────────────────────
 
-Deno.test("config dir: GMAIL_API_HOME, then XDG_CONFIG_HOME/gmail-api, then ~/.config/gmail-api", () => {
+Deno.test("config dir: GMAIL_API_HOME, else ~/.simt/gmail-api; XDG_CONFIG_HOME is not read", () => {
   const dir = Deno.makeTempDirSync({ prefix: "gmail-cfg-" });
   try {
     Deno.env.set("HOME", dir);
-    assertEquals(configDir(), `${dir}/.config/gmail-api`);
+    assertEquals(configDir(), `${dir}/.simt/gmail-api`);
     Deno.env.set("XDG_CONFIG_HOME", `${dir}/xdg`);
-    assertEquals(configDir(), `${dir}/xdg/gmail-api`);
+    assertEquals(configDir(), `${dir}/.simt/gmail-api`, "XDG_CONFIG_HOME plays no part");
     Deno.env.set("GMAIL_API_HOME", `${dir}/explicit`);
     assertEquals(configDir(), `${dir}/explicit`);
     const ctx = contextFromEnv({});
@@ -238,27 +238,6 @@ Deno.test("config dir: the old write sign-in is migrated from inside the chosen 
     Deno.env.delete("GMAIL_API_HOME");
     await Deno.remove(dir, { recursive: true });
   }
-});
-
-Deno.test("no shipped code names a ~/.simt path", async () => {
-  const root = new URL("..", import.meta.url).pathname;
-  const files: string[] = ["mod.ts", "organise.ts"];
-  const walk = async (rel: string) => {
-    for await (const e of Deno.readDir(`${root}${rel}`)) {
-      const p = `${rel}/${e.name}`;
-      if (e.isDirectory) await walk(p);
-      else if (p.endsWith(".ts")) files.push(p);
-    }
-  };
-  await walk("cli");
-  await walk("lib");
-  const hits: string[] = [];
-  for (const f of files) {
-    (await Deno.readTextFile(`${root}${f}`)).split("\n").forEach((line, i) => {
-      if (line.includes(".simt")) hits.push(`${f}:${i + 1}`);
-    });
-  }
-  assertEquals(hits, []);
 });
 
 Deno.test("isolation guard: nothing above wrote under HOME outside its own temp dir", async () => {

@@ -7,7 +7,7 @@
  *
  * ```sh
  * deno run --allow-net=gmail.googleapis.com,oauth2.googleapis.com,accounts.google.com,127.0.0.1 \
- *   --allow-read=$HOME/.config/gmail-api --allow-write=$HOME/.config/gmail-api \
+ *   --allow-read=$HOME/.simt/gmail-api --allow-write=$HOME/.simt/gmail-api \
  *   --allow-env --allow-run=open,xdg-open \
  *   jsr:@simtricity-commons/gmail-api/cli whoami
  * ```
@@ -15,7 +15,7 @@
  * Setup, once:
  * 1. In Google Cloud, enable the Gmail API and create an OAuth client ID of type **Desktop app**.
  * 2. Save its JSON as `client-secret.json` in the config directory (`GMAIL_API_HOME`, else
- *    `$XDG_CONFIG_HOME/gmail-api`, else `~/.config/gmail-api`).
+ *    `~/.simt/gmail-api`).
  * 3. Run `login`: one browser consent for read, labels and drafts.
  *
  * Permissions: network to Google's Gmail, OAuth and sign-in hosts plus the loopback address for
@@ -82,7 +82,7 @@
  *   -h, --help
  *
  * Environment:
- *   GMAIL_API_HOME             config dir; default $XDG_CONFIG_HOME/gmail-api, else ~/.config/gmail-api
+ *   GMAIL_API_HOME             config dir; default ~/.simt/gmail-api
  *   GMAIL_CLIENT_SECRET_PATH   default <config dir>/client-secret.json
  *   GMAIL_API_CREDENTIALS      default <config dir>/credentials.json
  *   GMAIL_API_CREDENTIALS_MODIFY  read only to migrate the old write sign-in (deprecated)

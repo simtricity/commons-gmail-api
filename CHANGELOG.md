@@ -37,10 +37,9 @@ All notable changes to `@simtricity-commons/gmail-api`. Format follows
   differs from 0.9.0's output by that header; one written to the default address still comes from
   the same address. `draft update` keeps a draft's own `From:` as written, and writes the default
   into a draft that had none.
-- **The CLI's config directory** is `GMAIL_API_HOME`, else `$XDG_CONFIG_HOME/gmail-api`, else
-  `~/.config/gmail-api`, for the client secret, credentials, logs, the old write file to migrate,
-  and organise's data. Per-file variables still win. An existing setup sets `GMAIL_API_HOME` to its
-  old directory (README, "Moving an existing setup").
+- **The CLI's config directory** is `GMAIL_API_HOME`, else `~/.simt/gmail-api` (as before), for the
+  client secret, credentials, logs, the old write file to migrate, and organise's data. Per-file
+  variables still win.
 - The organise model key comes from `TYPESAFE_API_KEY`, or the file `TYPESAFE_ENV_PATH` names;
   there is no default file any more.
 - A reply always reads the send-as list once (it chooses a From), and a reply or forward without
