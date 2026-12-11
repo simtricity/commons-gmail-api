@@ -20,10 +20,10 @@ import {
 const home = Deno.env.get("HOME")!;
 const gmail = await GmailClient.fromStore({
   clientSecret: await loadClientSecretFile(
-    `${home}/.simt/gmail-api/client-secret.json`,
+    `${home}/.config/gmail-api/client-secret.json`,
   ),
   store: new FileTokenStore({
-    path: `${home}/.simt/gmail-api/credentials.json`,
+    path: `${home}/.config/gmail-api/credentials.json`,
   }),
 });
 
@@ -50,6 +50,33 @@ deno task cli logout --yes               # revokes at Google, then deletes local
 
 Add `--json` to any command for machine-readable output. `--account <email>` picks a mailbox when
 more than one is signed in.
+
+## Command line from JSR (0.10.0)
+
+The CLI is published with the library, so it runs without a checkout:
+
+```bash
+deno run \
+  --allow-net=gmail.googleapis.com,oauth2.googleapis.com,accounts.google.com,127.0.0.1 \
+  --allow-read=$HOME/.config/gmail-api --allow-write=$HOME/.config/gmail-api \
+  --allow-env --allow-run=open,xdg-open \
+  jsr:@simtricity-commons/gmail-api/cli whoami
+```
+
+Those permissions are enough for every command: Google's Gmail, OAuth and sign-in hosts, the
+loopback address for the sign-in redirect, the config directory, and `open`/`xdg-open` to start
+the browser at `login`. Commands that save files (`attachments fetch --out`, `raw --out`) also need
+read and write on that directory. Setup, once: create a Google Cloud OAuth client of type Desktop
+app with the Gmail API enabled, save its JSON as `client-secret.json` in the config directory, then
+run `login`.
+
+The `organise` verbs are not in the published CLI yet; they run from a checkout
+(`deno task cli organise …`).
+
+**Moving an existing setup.** Before 0.10.0 the CLI kept its files in a fixed directory under
+`~/.simt/`. Either set `GMAIL_API_HOME` to that directory in your shell profile, or move its files
+(`client-secret.json`, `credentials.json`, the logs) to `~/.config/gmail-api`. The organise verbs
+read their model key from `TYPESAFE_API_KEY`, or from the file `TYPESAFE_ENV_PATH` names.
 
 ## Is this email genuine? (0.6.0)
 
@@ -127,8 +154,8 @@ deno task cli draft create --reply-to 18c9f0a1b2d3e4f5 --body-file reply.txt \
 import { GmailClient, GmailWriter, FileTokenStore, loadClientSecretFile } from "@simtricity-commons/gmail-api";
 
 const gmail = await GmailClient.fromStore({
-  clientSecret: await loadClientSecretFile(`${home}/.simt/gmail-api/client-secret.json`),
-  store: new FileTokenStore({ path: `${home}/.simt/gmail-api/credentials.json` }),
+  clientSecret: await loadClientSecretFile(`${home}/.config/gmail-api/client-secret.json`),
+  store: new FileTokenStore({ path: `${home}/.config/gmail-api/credentials.json` }),
 });
 const w = new GmailWriter(gmail);
 const label = await w.ensureLabel("organiser/2026/review");
@@ -146,7 +173,7 @@ For agents and interactive tools, wrap the writer in `GuardedWriter`, which is w
 agent skills built on this package use:
 
 ```ts
-const g = new GuardedWriter(w, { maxIds: 25, log: { path: `${home}/.simt/gmail-api/writes.log`, via: "my-tool" } });
+const g = new GuardedWriter(w, { maxIds: 25, log: { path: `${home}/.config/gmail-api/writes.log`, via: "my-tool" } });
 await g.labelChange({ name: "organiser/2026/review", ids, kind: "thread" });              // dry run: returns the plan
 await g.labelChange({ name: "organiser/2026/review", ids, kind: "thread", apply: true }); // writes and logs
 ```
@@ -171,7 +198,7 @@ Guardrails, in the library: every write checks the granted scope locally and thr
 `InsufficientScopeError` before any request; `TRASH`, `SPAM` and `INBOX` are refused in any label
 change unless `allowSystem: true`; there is no send, trash or delete method. In the CLI: dry run
 unless `--apply`, 25 ids per call, system labels refused outright, and every applied write appends a
-JSON line to `~/.simt/gmail-api/writes.log`. Vendor quirks (parents not auto-created, 409 on
+JSON line to `~/.config/gmail-api/writes.log`. Vendor quirks (parents not auto-created, 409 on
 duplicates, `TRASH` reachable via modify) are in `GMAIL_API_NOTES.md`.
 
 ## Replies, forwards and edits (0.8.0)
@@ -299,7 +326,7 @@ Every verb takes `--json`, and exits 0 when done, 1 on a usage error, 2 when a g
 key is missing, 3 when `score` finds a critical failure, 4 when `reconcile` finds a mismatch, and
 5 when a stage finished with failures (re-run it to resume). `organise --help` lists every option.
 
-State lives in `~/.simt/gmail-api/organise` (`GMAIL_ORGANISE_DATA` to move it): the profile,
+State lives in `~/.config/gmail-api/organise` (`GMAIL_ORGANISE_DATA` to move it): the profile,
 rulings, sent-mail capture and one directory per run. With no `profile.json` you get the default
 triage; `examples/organise/profile.json` is a starting point. Gmail reads are paced at 4 a second,
 within the per-user quota. `examples/organise-triage.ts` drives the same steps from code; the
@@ -308,14 +335,15 @@ library reads no environment, so every path, client and key is passed in.
 ## Setup
 
 1. Google Cloud Console → APIs & Services → Credentials → **OAuth client ID, type Desktop app** →
-   download JSON to `~/.simt/gmail-api/client-secret.json` (or point `GMAIL_CLIENT_SECRET_PATH` at
-   it). Enable the Gmail API on the project.
+   download JSON to `client-secret.json` in the config directory (or point
+   `GMAIL_CLIENT_SECRET_PATH` at it). Enable the Gmail API on the project. The config directory is
+   `GMAIL_API_HOME`, else `$XDG_CONFIG_HOME/gmail-api`, else `~/.config/gmail-api`.
 2. `deno task cli login`. Loopback callback binds `127.0.0.1:8731` (`GMAIL_API_LOOPBACK_PORT` to
    change). Set `GMAIL_NO_BROWSER=1` on a headless box and open the printed URL yourself.
-3. Credentials land in `~/.simt/gmail-api/credentials.json`, mode 0600, one entry per mailbox.
+3. Credentials land in `~/.config/gmail-api/credentials.json`, mode 0600, one entry per mailbox.
    `GMAIL_API_CREDENTIALS` overrides the path.
 4. Sign-in events (logins, logouts, refresh retries and failures, never tokens) are appended to
-   `~/.simt/gmail-api/auth.log` (`GMAIL_API_AUTH_LOG` to move it). If a command says the sign-in
+   `~/.config/gmail-api/auth.log` (`GMAIL_API_AUTH_LOG` to move it). If a command says the sign-in
    was rejected, `deno task cli whoami` shows when you signed in and the last refresh failure,
    and the log has the history.
 

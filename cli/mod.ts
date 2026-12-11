@@ -1,10 +1,29 @@
 #!/usr/bin/env -S deno run --allow-net --allow-env --allow-read --allow-write --allow-run=open,xdg-open
 
 /**
- * gmail-api CLI — read-only Gmail access from the terminal.
+ * gmail-api from the command line: search and read mail, fetch attachments, check whether an
+ * email is genuine, find why one bounced, apply labels and write drafts (reply, reply-all,
+ * forward, edit). It never sends, trashes or deletes mail.
+ *
+ * ```sh
+ * deno run --allow-net=gmail.googleapis.com,oauth2.googleapis.com,accounts.google.com,127.0.0.1 \
+ *   --allow-read=$HOME/.config/gmail-api --allow-write=$HOME/.config/gmail-api \
+ *   --allow-env --allow-run=open,xdg-open \
+ *   jsr:@simtricity-commons/gmail-api/cli whoami
+ * ```
+ *
+ * Setup, once:
+ * 1. In Google Cloud, enable the Gmail API and create an OAuth client ID of type **Desktop app**.
+ * 2. Save its JSON as `client-secret.json` in the config directory (`GMAIL_API_HOME`, else
+ *    `$XDG_CONFIG_HOME/gmail-api`, else `~/.config/gmail-api`).
+ * 3. Run `login`: one browser consent for read, labels and drafts.
+ *
+ * Permissions: network to Google's Gmail, OAuth and sign-in hosts plus the loopback address for
+ * the sign-in redirect; read and write on the config directory (and on any `--out` directory);
+ * environment; and `open`/`xdg-open` to start the browser at `login`.
  *
  * Usage:
- *   deno task cli <command> [options]
+ *   gmail-api <command> [options]   (from a checkout: deno task cli <command>)
  *
  * Commands:
  *   login        [--account <email>]              Sign in (browser): one consent for read,
@@ -74,7 +93,6 @@
 
 import { parseArgs } from "@std/cli/parse-args";
 import * as commands from "./commands.ts";
-import { envDeps, runOrganise } from "./organise.ts";
 
 const args = parseArgs(Deno.args, {
   // --skip-existing takes an optional dir; bare flag parses as "" → use --out
@@ -129,14 +147,36 @@ const [command, sub] = args._.map(String);
 // One sign-in since 0.9.0: move the old write sign-in across before anything loads a credential.
 await commands.migrateFromEnv();
 
-// organise has its own verbs, options and exit codes; it parses the arguments itself.
+// organise has its own verbs, options and exit codes; it parses the arguments itself. It is not in
+// the published package yet (it drives Gmail with a model, which waits on Google's rules for AI
+// agents), so it loads at run time from a checkout, through a specifier the publish check does not
+// follow.
 if (command === "organise") {
   const at = Deno.args.indexOf("organise");
-  Deno.exit(await runOrganise([...Deno.args.slice(0, at), ...Deno.args.slice(at + 1)], envDeps));
+  const spec = ["./organise", "ts"].join(".");
+  let organise: {
+    runOrganise: (argv: string[], deps: unknown) => Promise<number>;
+    envDeps: unknown;
+  };
+  try {
+    organise = await import(new URL(spec, import.meta.url).href);
+  } catch {
+    console.error(
+      "error: organise is not in the published CLI yet; run it from a checkout of the repository " +
+        "(deno task cli organise …).",
+    );
+    Deno.exit(2);
+  }
+  Deno.exit(
+    await organise.runOrganise(
+      [...Deno.args.slice(0, at), ...Deno.args.slice(at + 1)],
+      organise.envDeps,
+    ),
+  );
 }
 
 function usage(): void {
-  console.log(`gmail-api — read-only Gmail from the terminal
+  console.log(`gmail-api — Gmail from the terminal: read, labels and drafts; never sends
 
 Usage: deno task cli <command> [options]
 

@@ -750,13 +750,18 @@ Deno.test("senderOf reads the angle brackets, never the display name", () => {
 
 // ── package shape ───────────────────────────────────────────────────────────
 
-Deno.test("package: the core never imports organise; organise is an entry point, the CLI is not (R3)", async () => {
+Deno.test("package: the core never imports organise; organise and the CLI are entry points; the published CLI holds no organise verbs", async () => {
   const root = new URL("../../", import.meta.url);
   const deno = JSON.parse(await Deno.readTextFile(new URL("deno.json", root)));
   const exports = typeof deno.exports === "string" ? { ".": deno.exports } : deno.exports;
   assertEquals(exports["./organise"], "./organise.ts");
-  assertEquals(exports["./cli"], undefined, "cli/ stays unpublished in 0.7.0");
-  assert(deno.publish.exclude.includes("cli/"));
+  // 0.10.0: the CLI is published (R3's hold lifted, 11 Dec 2026); its organise verbs are not,
+  // until the decision on Google's rules for AI agents lands.
+  assertEquals(exports["./cli"], "./cli/mod.ts");
+  assert(!deno.publish.exclude.includes("cli/"));
+  assert(deno.publish.exclude.includes("cli/organise.ts"));
+  const cliMod = await Deno.readTextFile(new URL("cli/mod.ts", root));
+  assert(!/from\s+["']\.\/organise/.test(cliMod), "cli/mod.ts imports organise statically");
 
   const core = [new URL("mod.ts", root)];
   for await (const e of Deno.readDir(new URL("lib/", root))) {

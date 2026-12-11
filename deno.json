@@ -4,15 +4,17 @@
   "license": "MIT",
   "exports": {
     ".": "./mod.ts",
-    "./organise": "./organise.ts"
+    "./organise": "./organise.ts",
+    "./cli": "./cli/mod.ts"
   },
   "publish": {
     "exclude": [
       "tests/",
-      "cli/",
+      "cli/organise.ts",
       "examples/",
       ".github/",
-      "CLAUDE.md"
+      "CLAUDE.md",
+      "GMAIL_API_NOTES.md"
     ]
   },
   "tasks": {
