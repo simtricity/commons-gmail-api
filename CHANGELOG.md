@@ -26,11 +26,17 @@ All notable changes to `@simtricity-commons/gmail-api`. Format follows
 - CLI: `--from` on `draft create`, `draft forward` and `draft update`; every draft prints its From
   and why; a new read-only `sendas` verb.
 - **The CLI is published** as `jsr:@simtricity-commons/gmail-api/cli`, with documented narrow
-  permissions. Its `organise` verbs stay in the checkout for now.
+  permissions. Its `organise` verbs stay in the checkout for now: `cli/mod.ts` exports `main(argv,
+  extras)`, and the unpublished `cli/checkout.ts` (which `deno task cli` runs) adds them.
 - `UnknownSendAsError`.
 
 ### Changed
 
+- **Every draft carries a `From:` header**, the default address included, so the draft states the
+  address reported for it rather than leaving Gmail to choose. A draft written by 0.10.0 therefore
+  differs from 0.9.0's output by that header; one written to the default address still comes from
+  the same address. `draft update` keeps a draft's own `From:` as written, and writes the default
+  into a draft that had none.
 - **The CLI's config directory** is `GMAIL_API_HOME`, else `$XDG_CONFIG_HOME/gmail-api`, else
   `~/.config/gmail-api`, for the client secret, credentials, logs, the old write file to migrate,
   and organise's data. Per-file variables still win. An existing setup sets `GMAIL_API_HOME` to its
@@ -39,7 +45,8 @@ All notable changes to `@simtricity-commons/gmail-api`. Format follows
   there is no default file any more.
 - A reply always reads the send-as list once (it chooses a From), and a reply or forward without
   `from` reads its thread as metadata.
-- `publish.exclude` adds `cli/organise.ts` and `GMAIL_API_NOTES.md`; `cli/` is otherwise published.
+- `publish.exclude` adds `cli/organise.ts`, `cli/checkout.ts` and `GMAIL_API_NOTES.md`; `cli/` is
+  otherwise published.
 
 ### Fixed
 

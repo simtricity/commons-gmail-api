@@ -73,8 +73,8 @@
  *   drafts       [--max N] [-q <query>]          List drafts: id, subject, To, date
  *   sendas                                        The addresses this mailbox can write from
  *
- *   organise <verb> ...                           Sort a mailbox into labels with a decision
- *                model; labels only. `organise --help` lists the verbs and exit codes.
+ *   organise <verb> ...                           From a checkout only (`deno task cli organise`):
+ *                sort a mailbox into labels with a decision model. Not in the published CLI yet.
  *
  * Global options:
  *   --account <email>   Mailbox to act as (default: the store's default)
@@ -94,89 +94,86 @@
 import { parseArgs } from "@std/cli/parse-args";
 import * as commands from "./commands.ts";
 
-const args = parseArgs(Deno.args, {
-  // --skip-existing takes an optional dir; bare flag parses as "" → use --out
-  string: [
-    "account",
-    "default",
-    "q",
-    "thread",
-    "message",
-    "out",
-    "max",
-    "max-bytes",
-    "skip-existing",
-    "ids",
-    "subject",
-    "body",
-    "reply-to",
-    "max-chars",
-    "body-file",
-    "recipient",
-    "days",
-    "html-file",
-    "files",
-    "draft",
-    "remove",
-    "expect-message",
-    "from",
-  ],
-  collect: ["include", "filename", "to", "cc", "bcc", "attach"],
-  boolean: [
-    "help",
-    "json",
-    "inline",
-    "dry-run",
-    "write",
-    "apply",
-    "threads",
-    "headers",
-    "links",
-    "quote",
-    "reply-all",
-    "signature",
-    "yes",
-  ],
-  negatable: ["quote"],
-  default: { quote: true },
-  alias: { h: "help" },
-});
-
-const [command, sub] = args._.map(String);
-
-// One sign-in since 0.9.0: move the old write sign-in across before anything loads a credential.
-await commands.migrateFromEnv();
-
-// organise has its own verbs, options and exit codes; it parses the arguments itself. It is not in
-// the published package yet (it drives Gmail with a model, which waits on Google's rules for AI
-// agents), so it loads at run time from a checkout, through a specifier the publish check does not
-// follow.
-if (command === "organise") {
-  const at = Deno.args.indexOf("organise");
-  const spec = ["./organise", "ts"].join(".");
-  let organise: {
-    runOrganise: (argv: string[], deps: unknown) => Promise<number>;
-    envDeps: unknown;
-  };
-  try {
-    organise = await import(new URL(spec, import.meta.url).href);
-  } catch {
-    console.error(
-      "error: organise is not in the published CLI yet; run it from a checkout of the repository " +
-        "(deno task cli organise …).",
-    );
-    Deno.exit(2);
-  }
-  Deno.exit(
-    await organise.runOrganise(
-      [...Deno.args.slice(0, at), ...Deno.args.slice(at + 1)],
-      organise.envDeps,
-    ),
-  );
+/** What a checkout adds to the published CLI. */
+export interface CliExtras {
+  /** The organise verbs: run with the arguments minus `organise`, resolve to the exit code. */
+  organise?: (argv: string[]) => Promise<number>;
 }
 
-function usage(): void {
-  console.log(`gmail-api — Gmail from the terminal: read, labels and drafts; never sends
+/**
+ * Run the CLI on `argv`. The published entry runs it as is; a checkout (`cli/checkout.ts`) adds the
+ * organise verbs through `extras`. Exits the process with the command's code.
+ */
+export async function main(argv: string[], extras: CliExtras = {}): Promise<void> {
+  const args = parseArgs(argv, {
+    // --skip-existing takes an optional dir; bare flag parses as "" → use --out
+    string: [
+      "account",
+      "default",
+      "q",
+      "thread",
+      "message",
+      "out",
+      "max",
+      "max-bytes",
+      "skip-existing",
+      "ids",
+      "subject",
+      "body",
+      "reply-to",
+      "max-chars",
+      "body-file",
+      "recipient",
+      "days",
+      "html-file",
+      "files",
+      "draft",
+      "remove",
+      "expect-message",
+      "from",
+    ],
+    collect: ["include", "filename", "to", "cc", "bcc", "attach"],
+    boolean: [
+      "help",
+      "json",
+      "inline",
+      "dry-run",
+      "write",
+      "apply",
+      "threads",
+      "headers",
+      "links",
+      "quote",
+      "reply-all",
+      "signature",
+      "yes",
+    ],
+    negatable: ["quote"],
+    default: { quote: true },
+    alias: { h: "help" },
+  });
+
+  const [command, sub] = args._.map(String);
+
+  // One sign-in since 0.9.0: move the old write sign-in across before anything loads a credential.
+  await commands.migrateFromEnv();
+
+  // organise has its own verbs, options and exit codes; it parses the arguments itself. It is not in
+  // the published CLI yet (it drives Gmail with a model, which waits on Google's rules for AI agents):
+  // a checkout passes it in (cli/checkout.ts), and this file never imports it.
+  if (command === "organise") {
+    if (!extras.organise) {
+      console.error(
+        'error: unknown command organise: it is not in the published CLI yet (README, "Command line from JSR").',
+      );
+      Deno.exit(1);
+    }
+    const at = argv.indexOf("organise");
+    Deno.exit(await extras.organise([...argv.slice(0, at), ...argv.slice(at + 1)]));
+  }
+
+  function usage(): void {
+    console.log(`gmail-api — Gmail from the terminal: read, labels and drafts; never sends
 
 Usage: deno task cli <command> [options]
 
@@ -214,200 +211,214 @@ Commands:
                [--max-bytes N] [--skip-existing [dir]] [--dry-run]
                --skip-existing: don't re-download files already in dir (default --out),
                matched on name + size, confirmed against a prior manifest.json
-  organise     <verb> [options]               Sort a mailbox into labels; organise --help
-
+${
+      extras.organise
+        ? "  organise     <verb> [options]               Sort a mailbox into labels; organise --help\n"
+        : ""
+    }
 Options:
   --account <email>   Mailbox to act as (default: store default)
   --json              Machine-readable output
   -h, --help          This help
 
 Env: GMAIL_API_HOME, GMAIL_CLIENT_SECRET_PATH, GMAIL_API_CREDENTIALS, GMAIL_API_CREDENTIALS_MODIFY, GMAIL_API_LOOPBACK_PORT, GMAIL_NO_BROWSER, GMAIL_API_AUTH_LOG`);
-}
+  }
 
-if (!command || args.help) {
-  usage();
-  Deno.exit(command ? 0 : 1);
-}
+  if (!command || args.help) {
+    usage();
+    Deno.exit(command ? 0 : 1);
+  }
 
-// One sign-in since 0.9.0: --write is accepted and ignored.
-if (args.write) console.error(commands.WRITE_FLAG_IGNORED);
-const ctx = commands.contextFromEnv({ account: args.account, json: args.json });
+  // One sign-in since 0.9.0: --write is accepted and ignored.
+  if (args.write) console.error(commands.WRITE_FLAG_IGNORED);
+  const ctx = commands.contextFromEnv({ account: args.account, json: args.json });
 
-try {
-  switch (command) {
-    case "login":
-      await commands.login(ctx);
-      break;
-    case "logout": {
-      const code = await commands.logout(ctx, { yes: args.yes });
-      if (code) Deno.exit(code);
-      break;
-    }
-    case "whoami":
-      await commands.whoami(ctx);
-      break;
-    case "accounts":
-      await commands.accounts(ctx, { setDefault: args.default });
-      break;
-    case "search":
-      if (!args.q) throw new Error("search needs -q <gmail query>");
-      await (args.threads ? commands.searchByThread : commands.search)(ctx, {
-        q: args.q,
-        max: args.max ? Number(args.max) : 20,
-      });
-      break;
-    case "attachments": {
-      const target = { thread: args.thread, message: args.message };
-      if (sub === "list") {
-        await commands.attachmentsList(ctx, target);
-      } else if (sub === "fetch") {
-        if (!args.out) throw new Error("attachments fetch needs --out <dir>");
-        // `collect` yields undefined, not [], when the flag is absent.
-        const include = ((args.include ?? []) as string[]).map(String);
-        const filenames = ((args.filename ?? []) as string[]).map(String);
-        await commands.attachmentsFetch(ctx, target, {
-          outDir: args.out,
-          include: include.length ? include : undefined,
-          filenames: filenames.length ? filenames : undefined,
-          includeInline: args.inline,
-          maxBytes: args["max-bytes"] ? Number(args["max-bytes"]) : undefined,
-          skipExisting: args["skip-existing"] === undefined
-            ? undefined
-            : (args["skip-existing"] || true),
-          dryRun: args["dry-run"],
-        });
-      } else {
-        throw new Error("attachments needs a subcommand: list | fetch");
+  try {
+    switch (command) {
+      case "login":
+        await commands.login(ctx);
+        break;
+      case "logout": {
+        const code = await commands.logout(ctx, { yes: args.yes });
+        if (code) Deno.exit(code);
+        break;
       }
-      break;
-    }
-    case "read":
-      await commands.read(ctx, { thread: args.thread, message: args.message }, {
-        maxChars: args["max-chars"] ? Number(args["max-chars"]) : 8000,
-        headers: args.headers,
-        links: args.links,
-      });
-      break;
-    case "bounces":
-      await commands.bounces(ctx, {
-        recipient: args.recipient,
-        days: args.days ? Number(args.days) : undefined,
-        max: args.max ? Number(args.max) : undefined,
-      });
-      break;
-    case "raw":
-      if (!args.message) throw new Error("raw needs --message <id>");
-      if (!args.out) throw new Error("raw needs --out <dir>");
-      await commands.raw(ctx, { message: args.message, outDir: args.out });
-      break;
-    case "labels":
-      await commands.labels(ctx);
-      break;
-    case "label": {
-      const name = args._[2] !== undefined ? String(args._[2]) : undefined;
-      if (!name) throw new Error("label <create|apply|remove> <name>");
-      if (sub === "create") {
-        await commands.labelCreate(ctx, name);
-      } else if (sub === "apply" || sub === "remove") {
-        await commands.labelApply(ctx, {
-          name,
-          ids: String(args.ids ?? "").split(",").map((x) => x.trim()).filter(Boolean),
-          remove: sub === "remove",
-          threads: args.threads,
-          apply: args.apply,
+      case "whoami":
+        await commands.whoami(ctx);
+        break;
+      case "accounts":
+        await commands.accounts(ctx, { setDefault: args.default });
+        break;
+      case "search":
+        if (!args.q) throw new Error("search needs -q <gmail query>");
+        await (args.threads ? commands.searchByThread : commands.search)(ctx, {
+          q: args.q,
+          max: args.max ? Number(args.max) : 20,
         });
-      } else {
-        throw new Error("label needs a subcommand: create | apply | remove");
+        break;
+      case "attachments": {
+        const target = { thread: args.thread, message: args.message };
+        if (sub === "list") {
+          await commands.attachmentsList(ctx, target);
+        } else if (sub === "fetch") {
+          if (!args.out) throw new Error("attachments fetch needs --out <dir>");
+          // `collect` yields undefined, not [], when the flag is absent.
+          const include = ((args.include ?? []) as string[]).map(String);
+          const filenames = ((args.filename ?? []) as string[]).map(String);
+          await commands.attachmentsFetch(ctx, target, {
+            outDir: args.out,
+            include: include.length ? include : undefined,
+            filenames: filenames.length ? filenames : undefined,
+            includeInline: args.inline,
+            maxBytes: args["max-bytes"] ? Number(args["max-bytes"]) : undefined,
+            skipExisting: args["skip-existing"] === undefined
+              ? undefined
+              : (args["skip-existing"] || true),
+            dryRun: args["dry-run"],
+          });
+        } else {
+          throw new Error("attachments needs a subcommand: list | fetch");
+        }
+        break;
       }
-      break;
-    }
-    case "draft":
-      if (sub === "forward") {
-        if (!args.message) throw new Error("draft forward needs --message <id>");
-        if (!(args.to as string[] | undefined)?.length) throw new Error("draft forward needs --to");
+      case "read":
+        await commands.read(ctx, { thread: args.thread, message: args.message }, {
+          maxChars: args["max-chars"] ? Number(args["max-chars"]) : 8000,
+          headers: args.headers,
+          links: args.links,
+        });
+        break;
+      case "bounces":
+        await commands.bounces(ctx, {
+          recipient: args.recipient,
+          days: args.days ? Number(args.days) : undefined,
+          max: args.max ? Number(args.max) : undefined,
+        });
+        break;
+      case "raw":
+        if (!args.message) throw new Error("raw needs --message <id>");
+        if (!args.out) throw new Error("raw needs --out <dir>");
+        await commands.raw(ctx, { message: args.message, outDir: args.out });
+        break;
+      case "labels":
+        await commands.labels(ctx);
+        break;
+      case "label": {
+        const name = args._[2] !== undefined ? String(args._[2]) : undefined;
+        if (!name) throw new Error("label <create|apply|remove> <name>");
+        if (sub === "create") {
+          await commands.labelCreate(ctx, name);
+        } else if (sub === "apply" || sub === "remove") {
+          await commands.labelApply(ctx, {
+            name,
+            ids: String(args.ids ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+            remove: sub === "remove",
+            threads: args.threads,
+            apply: args.apply,
+          });
+        } else {
+          throw new Error("label needs a subcommand: create | apply | remove");
+        }
+        break;
+      }
+      case "draft":
+        if (sub === "forward") {
+          if (!args.message) throw new Error("draft forward needs --message <id>");
+          if (!(args.to as string[] | undefined)?.length) {
+            throw new Error("draft forward needs --to");
+          }
+          if (args.body && args["body-file"]) {
+            throw new Error("give --body or --body-file, not both");
+          }
+          const files = args.files === undefined || args.files === "all"
+            ? "all" as const
+            : args.files === "none"
+            ? "none" as const
+            : String(args.files).split(",").map((x) => x.trim()).filter(Boolean);
+          await commands.draftForward(ctx, {
+            message: args.message,
+            to: (args.to as string[]).map(String),
+            cc: (args.cc as string[] | undefined)?.map(String),
+            bcc: (args.bcc as string[] | undefined)?.map(String),
+            text: args.body ??
+              (args["body-file"] ? await Deno.readTextFile(args["body-file"]) : undefined),
+            html: args["html-file"] ? await Deno.readTextFile(args["html-file"]) : undefined,
+            files,
+            signature: args.signature,
+            from: args.from,
+          });
+          break;
+        }
+        if (sub === "update") {
+          if (!args.draft) throw new Error("draft update needs --draft <draftId>");
+          if (args.body && args["body-file"]) {
+            throw new Error("give --body or --body-file, not both");
+          }
+          const list = (k: "to" | "cc" | "bcc") => (args[k] as string[] | undefined)?.map(String);
+          await commands.draftUpdate(ctx, {
+            draftId: args.draft,
+            to: list("to"),
+            cc: list("cc"),
+            bcc: list("bcc"),
+            subject: args.subject,
+            text: args.body ??
+              (args["body-file"] ? await Deno.readTextFile(args["body-file"]) : undefined),
+            html: args["html-file"] ? await Deno.readTextFile(args["html-file"]) : undefined,
+            attach: (args.attach as string[] | undefined)?.map(String),
+            remove: args.remove
+              ? String(args.remove).split(",").map((x) => x.trim()).filter(Boolean)
+              : undefined,
+            // --no-quote only matters when the body is rebuilt
+            quote: args.quote,
+            // absent means "as the draft had it", which a boolean flag's false cannot say
+            signature: argv.includes("--signature") ? true : undefined,
+            expectMessageId: args["expect-message"],
+            from: args.from,
+          });
+          break;
+        }
+        if (sub !== "create") {
+          throw new Error("draft needs a subcommand: create | forward | update");
+        }
+        if (!args.body && !args["body-file"]) {
+          throw new Error("draft create needs --body <text> or --body-file <path>");
+        }
         if (args.body && args["body-file"]) throw new Error("give --body or --body-file, not both");
-        const files = args.files === undefined || args.files === "all"
-          ? "all" as const
-          : args.files === "none"
-          ? "none" as const
-          : String(args.files).split(",").map((x) => x.trim()).filter(Boolean);
-        await commands.draftForward(ctx, {
-          message: args.message,
-          to: (args.to as string[]).map(String),
+        if (args["reply-all"] && !args["reply-to"]) {
+          throw new Error("--reply-all needs --reply-to <messageId>");
+        }
+        await commands.draftCreate(ctx, {
+          to: (args.to as string[] | undefined)?.map(String),
           cc: (args.cc as string[] | undefined)?.map(String),
           bcc: (args.bcc as string[] | undefined)?.map(String),
-          text: args.body ??
-            (args["body-file"] ? await Deno.readTextFile(args["body-file"]) : undefined),
+          subject: args.subject,
+          text: args.body ?? await Deno.readTextFile(args["body-file"]!),
           html: args["html-file"] ? await Deno.readTextFile(args["html-file"]) : undefined,
-          files,
+          replyTo: args["reply-to"],
+          replyAll: args["reply-all"],
+          quote: args.quote,
           signature: args.signature,
           from: args.from,
-        });
-        break;
-      }
-      if (sub === "update") {
-        if (!args.draft) throw new Error("draft update needs --draft <draftId>");
-        if (args.body && args["body-file"]) throw new Error("give --body or --body-file, not both");
-        const list = (k: "to" | "cc" | "bcc") => (args[k] as string[] | undefined)?.map(String);
-        await commands.draftUpdate(ctx, {
-          draftId: args.draft,
-          to: list("to"),
-          cc: list("cc"),
-          bcc: list("bcc"),
-          subject: args.subject,
-          text: args.body ??
-            (args["body-file"] ? await Deno.readTextFile(args["body-file"]) : undefined),
-          html: args["html-file"] ? await Deno.readTextFile(args["html-file"]) : undefined,
           attach: (args.attach as string[] | undefined)?.map(String),
-          remove: args.remove
-            ? String(args.remove).split(",").map((x) => x.trim()).filter(Boolean)
-            : undefined,
-          // --no-quote only matters when the body is rebuilt
-          quote: args.quote,
-          // absent means "as the draft had it", which a boolean flag's false cannot say
-          signature: Deno.args.includes("--signature") ? true : undefined,
-          expectMessageId: args["expect-message"],
-          from: args.from,
         });
         break;
-      }
-      if (sub !== "create") throw new Error("draft needs a subcommand: create | forward | update");
-      if (!args.body && !args["body-file"]) {
-        throw new Error("draft create needs --body <text> or --body-file <path>");
-      }
-      if (args.body && args["body-file"]) throw new Error("give --body or --body-file, not both");
-      if (args["reply-all"] && !args["reply-to"]) {
-        throw new Error("--reply-all needs --reply-to <messageId>");
-      }
-      await commands.draftCreate(ctx, {
-        to: (args.to as string[] | undefined)?.map(String),
-        cc: (args.cc as string[] | undefined)?.map(String),
-        bcc: (args.bcc as string[] | undefined)?.map(String),
-        subject: args.subject,
-        text: args.body ?? await Deno.readTextFile(args["body-file"]!),
-        html: args["html-file"] ? await Deno.readTextFile(args["html-file"]) : undefined,
-        replyTo: args["reply-to"],
-        replyAll: args["reply-all"],
-        quote: args.quote,
-        signature: args.signature,
-        from: args.from,
-        attach: (args.attach as string[] | undefined)?.map(String),
-      });
-      break;
-    case "sendas":
-      await commands.sendas(ctx);
-      break;
-    case "drafts":
-      await commands.drafts(ctx, {
-        max: args.max ? Number(args.max) : undefined,
-        q: args.q,
-      });
-      break;
-    default:
-      usage();
-      Deno.exit(1);
+      case "sendas":
+        await commands.sendas(ctx);
+        break;
+      case "drafts":
+        await commands.drafts(ctx, {
+          max: args.max ? Number(args.max) : undefined,
+          q: args.q,
+        });
+        break;
+      default:
+        usage();
+        Deno.exit(1);
+    }
+  } catch (e) {
+    console.error(`error: ${commands.errorText(ctx, e)}`);
+    Deno.exit(1);
   }
-} catch (e) {
-  console.error(`error: ${commands.errorText(ctx, e)}`);
-  Deno.exit(1);
 }
+
+if (import.meta.main) await main(Deno.args);

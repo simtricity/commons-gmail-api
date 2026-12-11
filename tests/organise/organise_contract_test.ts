@@ -760,8 +760,11 @@ Deno.test("package: the core never imports organise; organise and the CLI are en
   assertEquals(exports["./cli"], "./cli/mod.ts");
   assert(!deno.publish.exclude.includes("cli/"));
   assert(deno.publish.exclude.includes("cli/organise.ts"));
+  assert(deno.publish.exclude.includes("cli/checkout.ts"), "the checkout entry stays unpublished");
   const cliMod = await Deno.readTextFile(new URL("cli/mod.ts", root));
-  assert(!/from\s+["']\.\/organise/.test(cliMod), "cli/mod.ts imports organise statically");
+  assert(!/["']\.\/organise/.test(cliMod), "cli/mod.ts names the organise module");
+  assert(!/\bimport\s*\(/.test(cliMod), "cli/mod.ts has a dynamic import");
+  assert(deno.tasks.cli.includes("cli/checkout.ts"), "the checkout task runs the checkout entry");
 
   const core = [new URL("mod.ts", root)];
   for await (const e of Deno.readDir(new URL("lib/", root))) {
