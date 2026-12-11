@@ -3,6 +3,49 @@
 All notable changes to `@simtricity-commons/gmail-api`. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [0.10.0] - unreleased
+
+### Added
+
+- **Drafts come from the right address.** `chooseFrom()` picks a draft's From from the mailbox's
+  send-as addresses. First match wins:
+  1. a given address, which must be a send-as address, else `UnknownSendAsError`; never a fallback;
+  2. your own latest **sent** message in the thread (drafts, trash and spam ignored);
+  3. a send-as address in the original's `To` or `Cc`;
+  4. your send-as address on a recipient's domain, then on its organisation's domain (`To`, `Cc`,
+     then `Delivered-To` without its topmost line or the primary address);
+  5. the default.
+
+  It's a pure function, so any tool can use the same rules.
+- `from` on `DraftInput`, `ForwardInput` and `UpdateDraftInput`. Create, forward and update choose
+  and write it. Results carry `from { address, displayName, reason, matched, matchedBy }`; the write
+  log carries `fromReason` only, never the address.
+- The signature follows the From: `signature: true` uses the chosen address's own.
+- `RawMessageInput.from` and `formatFrom(address, displayName?)`. The builder writes `From:` first
+  when given (a line break is refused) and checks nothing else; the writers check.
+- CLI: `--from` on `draft create`, `draft forward` and `draft update`; every draft prints its From
+  and why; a new read-only `sendas` verb.
+- **The CLI is published** as `jsr:@simtricity-commons/gmail-api/cli`, with documented narrow
+  permissions. Its `organise` verbs stay in the checkout for now.
+- `UnknownSendAsError`.
+
+### Changed
+
+- **The CLI's config directory** is `GMAIL_API_HOME`, else `$XDG_CONFIG_HOME/gmail-api`, else
+  `~/.config/gmail-api`, for the client secret, credentials, logs, the old write file to migrate,
+  and organise's data. Per-file variables still win. An existing setup sets `GMAIL_API_HOME` to its
+  old directory (README, "Moving an existing setup").
+- The organise model key comes from `TYPESAFE_API_KEY`, or the file `TYPESAFE_ENV_PATH` names;
+  there is no default file any more.
+- A reply always reads the send-as list once (it chooses a From), and a reply or forward without
+  `from` reads its thread as metadata.
+- `publish.exclude` adds `cli/organise.ts` and `GMAIL_API_NOTES.md`; `cli/` is otherwise published.
+
+### Fixed
+
+- `draft update` reset a From changed by hand in Gmail to the default address. It now keeps the
+  draft's From as written, unless `from` is given.
+
 ## [0.9.0] - 2026-11-23
 
 ### Changed
