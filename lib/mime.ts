@@ -128,6 +128,12 @@ export function parseGmailId(input: string): string {
 
 /** Fields of an RFC 5322 message built by {@link buildRawMessage}. */
 export interface RawMessageInput {
+  /**
+   * The `From:` header value, written as given (see {@link formatFrom}). Absent: no `From:`
+   * header, and Gmail uses the mailbox's default send-as address. This builder is a primitive and
+   * checks nothing about the address; the writers check it against the send-as list first.
+   */
+  from?: string;
   /** To recipients. */
   to: string[];
   /** Cc recipients. */
@@ -197,6 +203,19 @@ export function mimeTypeFor(filename: string): string {
 const BOUNDARY = "=_gmail-api_mixed_0";
 const ALT_BOUNDARY = "=_gmail-api_alt_0";
 
+/**
+ * A `From:` value: `Display Name <address>`, or the bare address without a name. A plain name with
+ * RFC 5322 specials is quoted; a name outside ASCII is an RFC 2047 encoded word.
+ */
+export function formatFrom(address: string, displayName?: string): string {
+  const name = displayName?.trim();
+  if (!name) return address;
+  const shown = /^[\x20-\x7e]*$/.test(name)
+    ? /[()<>@,;:\\".[\]]/.test(name) ? `"${name.replace(/(["\\])/g, "\\$1")}"` : name
+    : encodeHeaderWord(name);
+  return `${shown} <${address}>`;
+}
+
 function encodeHeaderWord(value: string): string {
   if (/^[\x20-\x7e]*$/.test(value)) return value;
   return `=?UTF-8?B?${encodeBase64(new TextEncoder().encode(value))}?=`;
@@ -264,6 +283,10 @@ function pushBase64(lines: string[], bytes: Uint8Array): void {
  */
 export function buildRawMessage(input: RawMessageInput): string {
   const lines: string[] = [];
+  if (input.from !== undefined) {
+    if (/[\r\n]/.test(input.from)) throw new TypeError("buildRawMessage: from holds a line break");
+    lines.push(`From: ${input.from}`);
+  }
   lines.push(`To: ${input.to.join(", ")}`);
   if (input.cc?.length) lines.push(`Cc: ${input.cc.join(", ")}`);
   if (input.bcc?.length) lines.push(`Bcc: ${input.bcc.join(", ")}`);

@@ -2,7 +2,15 @@
  * Offline tests for choosing a draft's From address. Synthetic addresses only.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { chooseFrom, type HeaderLine, type SendAs, UnknownSendAsError } from "../mod.ts";
+import {
+  buildRawMessage,
+  chooseFrom,
+  formatFrom,
+  type HeaderLine,
+  type SendAs,
+  UnknownSendAsError,
+} from "../mod.ts";
+import { fromBase64Url, readRaw } from "./mime-read.ts";
 
 const SEND_AS: SendAs[] = [
   { sendAsEmail: "me@default.example", displayName: "Me", isDefault: true },
@@ -181,4 +189,34 @@ Deno.test("rule 5: the default, else the primary; nothing when there is no send-
     chooseFrom({ sendAs: [{ sendAsEmail: "a@x.example", isDefault: true }] }),
     { address: "a@x.example", displayName: undefined, reason: "default" },
   );
+});
+
+// ── The builder writes From ─────────────────────────────────────────────────
+
+const firstLines = (raw: string) =>
+  new TextDecoder().decode(fromBase64Url(raw)).split("\r\n").slice(0, 2);
+
+Deno.test("builder: From is the first header when given, and absent otherwise", () => {
+  const base = { to: ["a@away.test"], subject: "S", text: "t" };
+  const with_ = buildRawMessage({ ...base, from: "Me <me@site-a.example>" });
+  assertEquals(firstLines(with_), ["From: Me <me@site-a.example>", "To: a@away.test"]);
+  assertEquals(readRaw(with_).headers["from"], "Me <me@site-a.example>");
+  const without = buildRawMessage(base);
+  assertEquals(firstLines(without)[0], "To: a@away.test");
+  assert(!new TextDecoder().decode(fromBase64Url(without)).includes("\r\nFrom:"));
+  assertThrows(
+    () => buildRawMessage({ ...base, from: "me@x.example\r\nBcc: spy@x.example" }),
+    TypeError,
+  );
+});
+
+Deno.test("formatFrom: bare, plain, quoted when it has specials, encoded when not ASCII", () => {
+  assertEquals(formatFrom("me@x.example"), "me@x.example");
+  assertEquals(formatFrom("me@x.example", "  "), "me@x.example");
+  assertEquals(formatFrom("me@x.example", "Jo Bloggs"), "Jo Bloggs <me@x.example>");
+  assertEquals(
+    formatFrom("me@x.example", 'Bloggs, Jo "JB"'),
+    '"Bloggs, Jo \\"JB\\"" <me@x.example>',
+  );
+  assertEquals(formatFrom("me@x.example", "Zoë"), "=?UTF-8?B?Wm/Dqw==?= <me@x.example>");
 });
