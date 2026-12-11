@@ -31,6 +31,10 @@ export interface FixtureMessage {
   id: string;
   threadId: string;
   headers: Record<string, string>;
+  /** Headers in order, repeats allowed (two `Delivered-To`); used instead of `headers` when set. */
+  headerList?: [string, string][];
+  /** Gmail labels (`SENT`, `DRAFT`, …). */
+  labelIds?: string[];
   text?: string;
   html?: string;
   files?: FixtureFile[];
@@ -154,7 +158,10 @@ export class FakeGmail {
   }
 
   #payload(m: FixtureMessage, format: string) {
-    const headers = Object.entries(m.headers).map(([name, value]) => ({ name, value }));
+    const headers = (m.headerList ?? Object.entries(m.headers)).map(([name, value]) => ({
+      name,
+      value,
+    }));
     if (format === "metadata") return { mimeType: "multipart/mixed", headers };
     const body: unknown[] = [];
     if (m.text !== undefined) {
@@ -224,6 +231,7 @@ export class FakeGmail {
       return json({
         id: m.id,
         threadId: m.threadId,
+        labelIds: m.labelIds,
         payload: this.#payload(m, u.searchParams.get("format") ?? "full"),
       });
     }
@@ -236,6 +244,7 @@ export class FakeGmail {
         messages: msgs.map((m) => ({
           id: m.id,
           threadId: m.threadId,
+          labelIds: m.labelIds,
           payload: this.#payload(m, fmt),
         })),
       });

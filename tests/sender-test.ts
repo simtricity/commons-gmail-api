@@ -10,7 +10,8 @@ import {
   type SendAs,
   UnknownSendAsError,
 } from "../mod.ts";
-import { fromBase64Url, readRaw } from "./mime-read.ts";
+import { fromBase64Url, readRaw, textOf } from "./mime-read.ts";
+import { FakeGmail, type FixtureMessage, OWNER } from "./replies-fake.ts";
 
 const SEND_AS: SendAs[] = [
   { sendAsEmail: "me@default.example", displayName: "Me", isDefault: true },
@@ -219,4 +220,190 @@ Deno.test("formatFrom: bare, plain, quoted when it has specials, encoded when no
     '"Bloggs, Jo \\"JB\\"" <me@x.example>',
   );
   assertEquals(formatFrom("me@x.example", "Zoë"), "=?UTF-8?B?Wm/Dqw==?= <me@x.example>");
+});
+
+// ── Every writer chooses its From (create, forward, update) ─────────────────
+
+const MAILBOX_SEND_AS: SendAs[] = [
+  { sendAsEmail: OWNER, displayName: "Owner", isPrimary: true },
+  {
+    sendAsEmail: "alias@home.test",
+    displayName: "Owner",
+    isDefault: true,
+    signature: "<b>Default</b>",
+  },
+  { sendAsEmail: "me@site-a.test", displayName: "Owner A", signature: "<b>Site A</b>" },
+  { sendAsEmail: "me@site-b.test", displayName: "Owner B", signature: "<b>Site B</b>" },
+];
+
+/** The forwarded-invoice case, on the fake: topmost Delivered-To is the default alias. */
+const INVOICE: FixtureMessage = {
+  id: "inv",
+  threadId: "ti",
+  labelIds: ["INBOX"],
+  headers: {},
+  headerList: [
+    ["Delivered-To", "alias@home.test"],
+    ["Received", "from forwarder.test"],
+    ["Delivered-To", "accounts@site-a.test"],
+    ["From", "Billing <billing@supplier.test>"],
+    ["To", '"accounts@site-a.test" <accounts@site-a.test>'],
+    ["Subject", "Invoice 1"],
+    ["Date", "Tue, 1 Dec 2026 09:00:00 +0000"],
+    ["Message-ID", "<inv@supplier.test>"],
+  ],
+  text: "Please pay.",
+};
+
+function mailbox(...extra: FixtureMessage[]) {
+  const fake = new FakeGmail([INVOICE, ...extra]);
+  fake.sendAs = MAILBOX_SEND_AS;
+  return fake;
+}
+
+const fromOf = (raw: string) => readRaw(raw).headers["from"];
+
+Deno.test("reply: the invoice is answered from the same-domain alias, with that alias's signature", async () => {
+  const fake = mailbox();
+  const p = await fake.writers().writer.buildDraft({
+    replyToMessageId: "inv",
+    text: "Paid.",
+    signature: true,
+  });
+  assertEquals(p.from, {
+    address: "me@site-a.test",
+    displayName: "Owner A",
+    reason: "same-domain",
+    matched: "accounts@site-a.test",
+    matchedBy: "domain",
+  });
+  assertEquals(fromOf(p.message.raw), "Owner A <me@site-a.test>");
+  assert(
+    textOf(readRaw(p.message.raw), "text/html")!.includes("<b>Site A</b>"),
+    "signature follows From",
+  );
+});
+
+Deno.test("reply: an own sent message in the thread wins; a wrong draft in the thread is ignored", async () => {
+  const sent: FixtureMessage = {
+    id: "mine",
+    threadId: "ti",
+    labelIds: ["SENT"],
+    headers: { "From": "Owner B <me@site-b.test>", "To": "billing@supplier.test" },
+  };
+  const wrongDraft: FixtureMessage = {
+    id: "wrong",
+    threadId: "ti",
+    labelIds: ["DRAFT"],
+    headers: { "From": "Owner <alias@home.test>", "To": "billing@supplier.test" },
+  };
+  const p = await mailbox(sent, wrongDraft).writers().writer.buildDraft({
+    replyToMessageId: "inv",
+    text: "x",
+  });
+  assertEquals([p.from.address, p.from.reason], ["me@site-b.test", "thread"]);
+  assertEquals(fromOf(p.message.raw), "Owner B <me@site-b.test>");
+});
+
+Deno.test("every writer refuses an unknown --from before writing anything", async () => {
+  const fake = mailbox();
+  const { writer } = fake.writers();
+  await writer.createDraft({ to: ["x@away.test"], subject: "s", text: "t" });
+  const before = fake.writes().length;
+  for (
+    const attempt of [
+      () =>
+        writer.buildDraft({
+          to: ["x@away.test"],
+          subject: "s",
+          text: "t",
+          from: "nobody@else.test",
+        }),
+      () => writer.buildDraft({ replyToMessageId: "inv", text: "t", from: "accounts@site-a.test" }),
+      () => writer.buildForward({ messageId: "inv", to: [OWNER], from: "nobody@else.test" }),
+      () => writer.buildUpdate({ draftId: "d1", text: "t2", from: "nobody@else.test" }),
+    ]
+  ) {
+    let err: unknown;
+    try {
+      await attempt();
+    } catch (e) {
+      err = e;
+    }
+    assert(err instanceof UnknownSendAsError, String(err));
+  }
+  assertEquals(fake.writes().length, before, "nothing written");
+});
+
+Deno.test("forward: chosen by the same rules; a given --from is used", async () => {
+  const fake = mailbox();
+  const { writer } = fake.writers();
+  const f = await writer.buildForward({ messageId: "inv", to: [OWNER], attachments: "none" });
+  assertEquals([f.from.address, f.from.reason], ["me@site-a.test", "same-domain"]);
+  assertEquals(fromOf(f.message.raw), "Owner A <me@site-a.test>");
+  const g = await writer.buildForward({ messageId: "inv", to: [OWNER], from: "me@site-b.test" });
+  assertEquals([g.from.reason, fromOf(g.message.raw)], ["given", "Owner B <me@site-b.test>"]);
+});
+
+Deno.test("update keeps the draft's From as written, even one changed by hand; --from replaces it", async () => {
+  const fake = mailbox();
+  fake.seedDraft("d9", {
+    id: "m-d9-1",
+    threadId: "t9",
+    headers: { "From": "Owner B <me@site-b.test>", "To": "x@away.test", "Subject": "S" },
+    html: '<div dir="ltr">old</div><br><div class="gmail_signature"><b>Site B</b></div>',
+    text: "old\n\n-- \nSite B",
+  });
+  const { writer } = fake.writers();
+  const kept = await writer.buildUpdate({ draftId: "d9", text: "new" });
+  assertEquals([kept.from.address, kept.from.reason], ["me@site-b.test", "kept"]);
+  assertEquals(fromOf(kept.message.raw), "Owner B <me@site-b.test>");
+  assert(
+    textOf(readRaw(kept.message.raw), "text/html")!.includes("<b>Site B</b>"),
+    "the kept From's signature",
+  );
+
+  const moved = await writer.buildUpdate({ draftId: "d9", text: "new", from: "me@site-a.test" });
+  assertEquals([moved.from.reason, fromOf(moved.message.raw)], [
+    "given",
+    "Owner A <me@site-a.test>",
+  ]);
+  assert(textOf(readRaw(moved.message.raw), "text/html")!.includes("<b>Site A</b>"));
+});
+
+Deno.test("a reply that falls to the default writes no From: Gmail fills it in, as before", async () => {
+  const fake = mailbox({
+    id: "plain",
+    threadId: "tp",
+    headers: {
+      "From": "x@away.test",
+      "To": "someone@else.test",
+      "Subject": "Hi",
+      "Message-ID": "<p@x>",
+    },
+    text: "hi",
+  });
+  const p = await fake.writers().writer.buildDraft({
+    replyToMessageId: "plain",
+    text: "ok",
+    quote: false,
+  });
+  assertEquals([p.from.address, p.from.reason], ["alias@home.test", "default"]);
+  assertEquals(fromOf(p.message.raw), undefined);
+});
+
+Deno.test("guard: the result carries from; the write log holds the reason, never the address", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const log = `${dir}/writes.log`;
+    const fake = mailbox();
+    const r = await fake.writers(log).guard.createDraft({ replyToMessageId: "inv", text: "Paid." });
+    assertEquals([r.from.address, r.from.reason], ["me@site-a.test", "same-domain"]);
+    const text = await Deno.readTextFile(log);
+    const line = JSON.parse(text.trim());
+    assertEquals(line.fromReason, "same-domain");
+    assert(!text.includes("site-a") && !text.includes("Owner A"), "no From address in the log");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });

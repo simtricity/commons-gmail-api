@@ -15,6 +15,7 @@
  */
 
 import { sha256Hex } from "./mime.ts";
+import type { FromChoice } from "./sender.ts";
 import type {
   CarriedSummary,
   Draft,
@@ -99,6 +100,8 @@ export interface CreateDraftResult {
   url: string;
   /** Always false: this package cannot send. */
   sent: false;
+  /** The From address chosen, and why (`given`, `thread`, `sent-to`, `same-domain`, `default`, `kept`). */
+  from: FromChoice;
   /** Every recipient, exactly as written into the message. */
   recipients: DraftPlan["recipients"];
   /** True when the original was quoted under the reply. */
@@ -115,6 +118,8 @@ export interface ForwardDraftResult {
   url: string;
   /** Always false: this package cannot send. */
   sent: false;
+  /** The From address chosen, and why (`given`, `thread`, `sent-to`, `same-domain`, `default`, `kept`). */
+  from: FromChoice;
   /** Every recipient, exactly as written into the message. */
   recipients: ForwardPlan["recipients"];
   /** The files carried from the original, with their sha256. */
@@ -133,6 +138,8 @@ export interface UpdateDraftResult {
   url: string;
   /** Always false: this package cannot send. */
   sent: false;
+  /** The From address chosen, and why (`given`, `thread`, `sent-to`, `same-domain`, `default`, `kept`). */
+  from: FromChoice;
   /** The message id before the edit. */
   previousMessageId: string;
   /** Every recipient, exactly as written into the message. */
@@ -334,6 +341,7 @@ export class GuardedWriter {
     const { to, cc, bcc } = plan.recipients;
     await this.record({
       op: "draft.create",
+      fromReason: plan.from.reason,
       draftId: draft.id,
       messageId: draft.message.id,
       threadId: draft.message.threadId ?? null,
@@ -353,6 +361,7 @@ export class GuardedWriter {
       draft,
       url: `https://mail.google.com/mail/u/0/#drafts?compose=${draft.message.id}`,
       sent: false,
+      from: plan.from,
       recipients: plan.recipients,
       quoted: plan.quoted,
       signature: plan.signature,
@@ -370,6 +379,7 @@ export class GuardedWriter {
     const { to, cc, bcc } = plan.recipients;
     await this.record({
       op: "draft.forward",
+      fromReason: plan.from.reason,
       draftId: draft.id,
       messageId: draft.message.id,
       threadId: draft.message.threadId ?? null,
@@ -382,6 +392,7 @@ export class GuardedWriter {
       draft,
       url: `https://mail.google.com/mail/u/0/#drafts?compose=${draft.message.id}`,
       sent: false,
+      from: plan.from,
       recipients: plan.recipients,
       carried: plan.carried,
       skippedInline: plan.skippedInline,
@@ -400,6 +411,7 @@ export class GuardedWriter {
     const { to, cc, bcc } = plan.recipients;
     await this.record({
       op: "draft.update",
+      fromReason: plan.from.reason,
       draftId: draft.id,
       messageId: draft.message.id,
       previousMessageId: plan.previousMessageId,
@@ -416,6 +428,7 @@ export class GuardedWriter {
       draft,
       url: `https://mail.google.com/mail/u/0/#drafts?compose=${draft.message.id}`,
       sent: false,
+      from: plan.from,
       previousMessageId: plan.previousMessageId,
       recipients: plan.recipients,
       body: plan.body,

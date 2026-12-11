@@ -340,7 +340,11 @@ Deno.test("createDraft replyAll: computed recipients, caller to replaces, caller
     to: ["a@away.test"],
     quote: false,
   });
-  assertEquals(sendAsReads(), before + 1, "a reply with a given to reads none");
+  assertEquals(
+    sendAsReads(),
+    before + 2,
+    "a reply with a given to still reads send-as once, to choose its From (0.10.0)",
+  );
 });
 
 Deno.test("createDraft replyAll without replyToMessageId is a TypeError before any call", async () => {
@@ -385,7 +389,7 @@ Deno.test("signature scrub: scripts, styles, handlers and script URLs out; image
   assertEquals(signatureBlock("<script>x</script>"), null);
 });
 
-Deno.test("createDraft signature: the default send-as's, above the quote; none; off", async () => {
+Deno.test("createDraft signature: the From address's own, above the quote; none; off", async () => {
   const fake = new FakeGmail([ORIGINAL]);
   fake.sendAs = [
     { sendAsEmail: OWNER, isPrimary: true, signature: "<b>Primary</b>" },
@@ -404,11 +408,22 @@ Deno.test("createDraft signature: the default send-as's, above the quote; none; 
   });
   assertEquals(p.signature, "added");
   assertEquals(fake.calls.filter((c) => c.path.includes("sendAs")).length, 1, "send-as read once");
+  // The original went To the primary address, so the reply comes from it (sent-to), with its signature.
+  assertEquals([p.from.address, p.from.reason], [OWNER, "sent-to"]);
   const m = readRaw(p.message.raw);
   const h = textOf(m, "text/html")!;
-  assert(h.includes('<div class="gmail_signature"><b>Alias</b><img src="cid:x"></div>'), h);
+  assert(h.includes('<div class="gmail_signature"><b>Primary</b></div>'), h);
   assert(h.indexOf("gmail_signature") < h.indexOf("gmail_quote"));
-  assert(textOf(m, "text/plain")!.startsWith("hi\n\n-- \nAlias\n\nOn "));
+  assert(textOf(m, "text/plain")!.startsWith("hi\n\n-- \nPrimary\n\nOn "));
+
+  // A new draft comes from the default alias, with the alias's signature, scrubbed.
+  const fresh = await writer.buildDraft({ to: ["x@away.test"], text: "t", signature: true });
+  assertEquals([fresh.from.address, fresh.from.reason], ["alias@home.test", "default"]);
+  assert(
+    textOf(readRaw(fresh.message.raw), "text/html")!.includes(
+      '<div class="gmail_signature"><b>Alias</b><img src="cid:x"></div>',
+    ),
+  );
 
   fake.sendAs = [{ sendAsEmail: OWNER, isPrimary: true, signature: "<i>P</i>" }];
   const primary = await writer.buildDraft({ to: ["x@away.test"], text: "t", signature: true });
