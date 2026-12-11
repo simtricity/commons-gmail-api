@@ -219,6 +219,40 @@ Files over Gmail's 25 MB limit are refused with `AttachmentLimitError` before an
 downloaded or written. The write log records recipient counts and file hashes, never addresses
 or filenames.
 
+## Which address a draft comes from (0.10.0)
+
+A mailbox with several "Send mail as" addresses (one per organisation, say) needs each reply to come
+from the right one. Every draft now chooses its From address, and says which and why:
+
+```bash
+deno task cli sendas                                   # the addresses this mailbox can write from
+deno task cli draft create --reply-to 18c9f0a1b2d3e4f5 --body "Paid today."
+#    From: me@site-a.example (same domain as accounts@site-a.example)
+deno task cli draft create --to a@b.example --subject S --body T --from me@site-b.example
+```
+
+For a reply or a forward, the first rule that matches wins:
+
+1. `--from <addr>` (`from` in the library). It must be one of the mailbox's send-as addresses,
+   or the draft is refused (`UnknownSendAsError`); it never falls back to the default.
+2. The address of your own latest **sent** message in the thread. Drafts, trash and spam don't
+   count, so a wrong draft can't steer the next one.
+3. A send-as address the mail was sent to, in `To` or `Cc`.
+4. Your send-as address on the same domain as the address it was sent to (`accounts@site-a…` →
+   `me@site-a…`), then on the same organisation's domain. `Delivered-To` is used here only, never
+   its topmost line, which is the mailbox's own delivery address and often an alias itself.
+5. The default send-as address.
+
+A new draft uses `--from` or the default. **`draft update` keeps the draft's From as written**,
+including one changed by hand in Gmail, unless `--from` is given. With `--signature`, the signature
+is the chosen address's own. The choice is a pure function, `chooseFrom()`, so other tools can use
+the same rules; `buildRawMessage({ from })` writes whatever it is given and checks nothing. The
+write log records the reason, never the address.
+
+Google is ending "Send mail as" for **personal** Gmail accounts in January 2027. Its notice
+says "Gmail-to-Gmail aliases and Google Workspace 'Send as' functionality is not affected", so this
+works for Workspace mailboxes.
+
 ## Organising a mailbox (0.7.0)
 
 `@simtricity-commons/gmail-api/organise` sorts received mail into labels. Each message is decided

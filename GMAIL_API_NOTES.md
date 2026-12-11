@@ -118,6 +118,19 @@ Observed while building and testing this client. Vendor behaviour, not ours.
   `/upload/…?uploadType=multipart` endpoint is not needed under the 25 MB send limit. Gmail
   parses RFC 2231 `filename*=UTF-8''…` back into the plain filename, and `attachments.get` on
   the draft's message returns the exact bytes sent.
+- **Draft From** (checked live 2026-12-11, one draft, never sent): `drafts.create` with a
+  `From:` header naming a verified send-as alias keeps it. It read back from `drafts.get` as
+  written, display name included, with only the `DRAFT` label. A `From:` that is not a send-as
+  address was **not** tested; the library refuses one before writing (`UnknownSendAsError`).
+- **`Delivered-To` order:** Gmail returns headers newest first, so the topmost `Delivered-To` is the
+  address this mailbox received the message at. For mail forwarded in from an outside domain, that
+  is a send-as alias of the mailbox, while the address the sender actually wrote to sits in a lower
+  `Delivered-To`. Gmail's own compose window appears to choose the reply From from that topmost
+  line: on one such forwarded invoice it offered the alias the mailbox received at, not the default
+  or the alias on the invoice's domain. `chooseFrom` never takes an exact match from
+  `Delivered-To`, and never uses its topmost line at all.
+- `users.settings.sendAs.list` gives every send-as address with `displayName`, `signature`,
+  `isDefault` and `isPrimary`. The primary (sign-in) address need not be the default.
 - Forwards (observed 2026-11-12, one forward written by Gmail's web Forward, read with
   `read --headers`): the forward carries `In-Reply-To` set to the original's `Message-ID` and
   `References` ending with that same id, and it stays in the **original's thread** (its
