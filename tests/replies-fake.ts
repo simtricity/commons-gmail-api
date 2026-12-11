@@ -96,6 +96,10 @@ export class FakeGmail {
     return { writer, guard };
   }
 
+  /** This fake as a `fetch`, for code that builds its own client (the CLI). */
+  readonly handle = (input: string | URL | Request, init?: RequestInit): Promise<Response> =>
+    Promise.resolve(this.#route(String(input), init));
+
   /** Writes seen, excluding reads. */
   writes(): Call[] {
     return this.calls.filter((c) => c.method !== "GET");

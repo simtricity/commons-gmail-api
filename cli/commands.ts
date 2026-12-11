@@ -12,6 +12,7 @@ import {
   fetchThreadAttachments,
   FileTokenStore,
   findBounces,
+  type FromChoice,
   GmailClient,
   GmailWriter,
   GuardedWriter,
@@ -494,6 +495,7 @@ export async function draftCreate(
     replyAll?: boolean;
     quote?: boolean;
     signature?: boolean;
+    from?: string;
     attach?: string[];
   },
 ): Promise<void> {
@@ -514,6 +516,7 @@ export async function draftCreate(
     html: opts.html,
     replyToMessageId: opts.replyTo ? parseGmailId(opts.replyTo) : undefined,
     replyAll: opts.replyAll,
+    from: opts.from,
     quote: opts.quote,
     signature: opts.signature,
   });
@@ -524,6 +527,7 @@ export async function draftCreate(
         d.message.threadId ? `, thread ${d.message.threadId}` : ""
       }). Not sent.`,
     );
+    printFrom(r.from);
     printRecipients(r.recipients);
     if (r.quoted) console.log("   original quoted below");
     if (r.signature !== "off") {
@@ -545,6 +549,7 @@ export async function draftForward(
     html?: string;
     files: "all" | "none" | string[];
     signature?: boolean;
+    from?: string;
   },
 ): Promise<void> {
   const r = await (await guarded(ctx)).forwardDraft({
@@ -555,6 +560,7 @@ export async function draftForward(
     text: opts.text,
     html: opts.html,
     attachments: opts.files,
+    from: opts.from,
     signature: opts.signature,
   });
   out(ctx, r, () => {
@@ -564,6 +570,7 @@ export async function draftForward(
         d.message.threadId ? `, thread ${d.message.threadId}` : ""
       }). Not sent.`,
     );
+    printFrom(r.from);
     printRecipients(r.recipients);
     console.log(`   ${r.carried.count} file(s) carried, ${r.carried.totalBytes} bytes`);
     if (r.skippedInline) {
@@ -591,6 +598,7 @@ export async function draftUpdate(
     quote?: boolean;
     signature?: boolean;
     expectMessageId?: string;
+    from?: string;
   },
 ): Promise<void> {
   // Files are read here, not in lib/: the library takes bytes and never touches paths.
@@ -617,17 +625,59 @@ export async function draftUpdate(
     quote: opts.quote,
     signature: opts.signature,
     expectMessageId,
+    from: opts.from,
   });
   out(ctx, r, () => {
     console.log(
       `draft ${r.draft.id} updated (message ${r.previousMessageId} → ${r.draft.message.id}). Not sent.`,
     );
+    printFrom(r.from);
     printRecipients(r.recipients);
     console.log(`   body ${r.body}${r.quoted ? ", original quoted" : ""}`);
     console.log(
       `   ${r.kept.count} file(s) kept unchanged, ${r.added} added, ${r.removed} removed`,
     );
     console.log(r.url);
+  });
+}
+
+/** The From line: the address and why it was chosen, above the recipients. */
+function printFrom(f: FromChoice): void {
+  const why = f.reason === "same-domain"
+    ? `same domain as ${f.matched}${f.matchedBy === "org-domain" ? ", by organisation" : ""}`
+    : f.reason === "sent-to"
+    ? "the address it was sent to"
+    : f.reason === "thread"
+    ? "your last message in this thread"
+    : f.reason === "kept"
+    ? "kept from the draft"
+    : f.reason === "given"
+    ? "as asked"
+    : "your default";
+  console.log(`   From: ${f.address ?? "(Gmail's default)"} (${why})`);
+}
+
+/**
+ * `sendas`: the addresses this mailbox can write from, with the default and primary marked and
+ * whether each has a signature. Never the signature itself. Read-only.
+ */
+export async function sendas(ctx: Context): Promise<void> {
+  const list = await (await client(ctx)).listSendAs();
+  const rows = list.map((s) => ({
+    address: s.sendAsEmail,
+    displayName: s.displayName ?? null,
+    default: s.isDefault ?? false,
+    primary: s.isPrimary ?? false,
+    hasSignature: Boolean(s.signature?.trim()),
+  }));
+  out(ctx, rows, () => {
+    for (const r of rows) {
+      const marks = [r.default && "default", r.primary && "primary", r.hasSignature && "signature"]
+        .filter(Boolean).join(", ");
+      console.log(
+        `${r.displayName ? `${r.displayName} ` : ""}<${r.address}>${marks ? `  (${marks})` : ""}`,
+      );
+    }
   });
 }
 

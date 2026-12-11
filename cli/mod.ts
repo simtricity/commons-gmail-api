@@ -47,7 +47,12 @@
  *                [--remove a.pdf,b.xlsx] [--no-quote] [--signature] [--expect-message <msgId>]
  *                Anything not given is kept: recipients, subject, thread, body, files. Refuses
  *                drafts with inline images and drafts edited elsewhere since they were read.
+ *   Every draft verb takes --from <addr> (one of the mailbox's send-as addresses). Without it a
+ *                reply or forward is written from the address nearest to the one the mail was
+ *                sent to (your last message in the thread, the address itself, or your address on
+ *                its domain), a new draft from the default, and an update keeps its From.
  *   drafts       [--max N] [-q <query>]          List drafts: id, subject, To, date
+ *   sendas                                        The addresses this mailbox can write from
  *
  *   organise <verb> ...                           Sort a mailbox into labels with a decision
  *                model; labels only. `organise --help` lists the verbs and exit codes.
@@ -95,6 +100,7 @@ const args = parseArgs(Deno.args, {
     "draft",
     "remove",
     "expect-message",
+    "from",
   ],
   collect: ["include", "filename", "to", "cc", "bcc", "attach"],
   boolean: [
@@ -148,7 +154,10 @@ Commands:
   draft update --draft <id> [--body <t>] [--subject <s>] [--to|--cc|--bcc <a>]...     [write]
                [--attach <path>]... [--remove <name>,<name>] [--no-quote] [--signature]
                [--expect-message <msgId>]   anything not given is kept
+  draft …      --from <addr> on create, forward and update: a send-as address. Without it a reply
+               comes from the address nearest the one it was sent to; an update keeps its From
   drafts       [--max N] [-q <query>]          List drafts (newest first; default 20)
+  sendas                                        The addresses this mailbox can write from
   logout       --yes [--account <email>]        Revoke at Google and forget. Without --yes it only
                asks "Are you sure?" and exits 1: a revoke ends every sign-in for this app
   whoami                                        Runtime, store, scopes, mailbox
@@ -291,6 +300,7 @@ try {
           html: args["html-file"] ? await Deno.readTextFile(args["html-file"]) : undefined,
           files,
           signature: args.signature,
+          from: args.from,
         });
         break;
       }
@@ -316,6 +326,7 @@ try {
           // absent means "as the draft had it", which a boolean flag's false cannot say
           signature: Deno.args.includes("--signature") ? true : undefined,
           expectMessageId: args["expect-message"],
+          from: args.from,
         });
         break;
       }
@@ -338,8 +349,12 @@ try {
         replyAll: args["reply-all"],
         quote: args.quote,
         signature: args.signature,
+        from: args.from,
         attach: (args.attach as string[] | undefined)?.map(String),
       });
+      break;
+    case "sendas":
+      await commands.sendas(ctx);
       break;
     case "drafts":
       await commands.drafts(ctx, {
