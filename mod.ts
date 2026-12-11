@@ -11,9 +11,9 @@
  *   loadClientSecretFile,
  * } from "@simtricity-commons/gmail-api";
  *
- * const home = Deno.env.get("HOME")!;
- * const clientSecret = await loadClientSecretFile(`${home}/.simt/gmail-api/client-secret.json`);
- * const store = new FileTokenStore({ path: `${home}/.simt/gmail-api/credentials.json` });
+ * const dir = `${Deno.env.get("HOME")}/.config/gmail-api`;
+ * const clientSecret = await loadClientSecretFile(`${dir}/client-secret.json`);
+ * const store = new FileTokenStore({ path: `${dir}/credentials.json` });
  * const gmail = await GmailClient.fromStore({ clientSecret, store });
  *
  * const manifest = await fetchThreadAttachments(gmail, "18c9f0a1b2d3e4f5", { outDir: "./out" });

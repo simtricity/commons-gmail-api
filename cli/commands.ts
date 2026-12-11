@@ -55,12 +55,12 @@ export interface Context {
  * one stderr line when it runs, and the deprecation when `GMAIL_API_CREDENTIALS_MODIFY` is set.
  */
 export async function migrateFromEnv(): Promise<MigrationResult> {
-  const home = Deno.env.get("HOME") ?? ".";
+  const dir = configDir();
   const envModify = Deno.env.get("GMAIL_API_CREDENTIALS_MODIFY");
   if (envModify) console.error(MODIFY_ENV_DEPRECATED);
   const r = await migrateSplitCredentials({
-    path: Deno.env.get("GMAIL_API_CREDENTIALS") ?? `${home}/.simt/gmail-api/credentials.json`,
-    legacyPath: envModify ?? `${home}/.simt/gmail-api/credentials.modify.json`,
+    path: Deno.env.get("GMAIL_API_CREDENTIALS") ?? `${dir}/credentials.json`,
+    legacyPath: envModify ?? `${dir}/credentials.modify.json`,
   });
   if (r.warning) console.error(`gmail-api: ${r.warning}.`);
   if (r.migrated) console.error(migrationNotice(r));
@@ -80,15 +80,29 @@ export function migrationNotice(r: MigrationResult): string {
 export const MODIFY_ENV_DEPRECATED =
   "GMAIL_API_CREDENTIALS_MODIFY is deprecated: it is read only to migrate the old write sign-in.";
 
+/**
+ * The CLI's config directory, first set wins: `GMAIL_API_HOME`; `$XDG_CONFIG_HOME/gmail-api`;
+ * `~/.config/gmail-api`. Every default path (client secret, credentials, auth and write logs, the
+ * old write file to migrate, organise data) is inside it; each per-file variable still wins.
+ */
+export function configDir(): string {
+  const explicit = Deno.env.get("GMAIL_API_HOME");
+  if (explicit) return explicit;
+  const xdg = Deno.env.get("XDG_CONFIG_HOME");
+  if (xdg) return `${xdg}/gmail-api`;
+  // fallback: Windows has no HOME; USERPROFILE is its home, and "." keeps a bare shell working.
+  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  return `${home}/.config/gmail-api`;
+}
+
 export function contextFromEnv(
   input: { account?: string; json?: boolean },
 ): Context {
-  const home = Deno.env.get("HOME") ?? ".";
+  const dir = configDir();
   const clientSecretPath = Deno.env.get("GMAIL_CLIENT_SECRET_PATH") ??
-    `${home}/.simt/gmail-api/client-secret.json`;
+    `${dir}/client-secret.json`;
   // One sign-in, one file (0.9.0). The old write file is migrated by `migrateFromEnv`.
-  const credentialsPath = Deno.env.get("GMAIL_API_CREDENTIALS") ??
-    `${home}/.simt/gmail-api/credentials.json`;
+  const credentialsPath = Deno.env.get("GMAIL_API_CREDENTIALS") ?? `${dir}/credentials.json`;
   return {
     account: input.account ?? Deno.env.get("GMAIL_ACCOUNT") ?? undefined,
     json: input.json ?? false,
@@ -97,7 +111,7 @@ export function contextFromEnv(
     loopbackPort: Number(Deno.env.get("GMAIL_API_LOOPBACK_PORT") ?? "8731"),
     noBrowser: Deno.env.get("GMAIL_NO_BROWSER") === "1",
     store: new FileTokenStore({ path: credentialsPath }),
-    authLogPath: Deno.env.get("GMAIL_API_AUTH_LOG") ?? `${home}/.simt/gmail-api/auth.log`,
+    authLogPath: Deno.env.get("GMAIL_API_AUTH_LOG") ?? `${dir}/auth.log`,
   };
 }
 

@@ -36,7 +36,7 @@ import {
   SystemOneError,
   SystemOneJudge,
 } from "../organise.ts";
-import { client, contextFromEnv } from "./commands.ts";
+import { client, configDir, contextFromEnv } from "./commands.ts";
 
 /** A command line the verbs cannot run. Exit 1. */
 export class UsageError extends Error {
@@ -196,8 +196,8 @@ sent, trashed or deleted.
 Exit: 0 done · 1 usage/unexpected · 2 not signed in, no grant or model key · 3 score
 critical failure · 4 reconcile mismatch · 5 finished with failures (re-run to resume)
 
-Env: GMAIL_ORGANISE_DATA (default ~/.simt/gmail-api/organise), TYPESAFE_API_KEY
-(or a TYPESAFE_API_KEY= line in ~/.simt/typesafe/env, path TYPESAFE_ENV_PATH),
+Env: GMAIL_ORGANISE_DATA (default <config dir>/organise), TYPESAFE_API_KEY
+(or TYPESAFE_ENV_PATH, a file with a TYPESAFE_API_KEY= line),
 TYPESAFE_ENDPOINT, and the gmail-api credential variables.`;
 
 const list = (v?: string) => v?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -492,12 +492,19 @@ export async function runOrganise(
   }
 }
 
-/** The model key: `TYPESAFE_API_KEY`, else its line in the TypeSafe env file. */
-function typesafeKey(home: string): string {
+/**
+ * The model key: `TYPESAFE_API_KEY`, else the `TYPESAFE_API_KEY=` line of the file named by
+ * `TYPESAFE_ENV_PATH`. No file is read unless that variable names it.
+ */
+function typesafeKey(): string {
   const key = Deno.env.get("TYPESAFE_API_KEY");
   if (key) return key;
-  // fallback: the key already lives in ~/.simt/typesafe/env; read only its TYPESAFE_API_KEY= line.
-  const path = Deno.env.get("TYPESAFE_ENV_PATH") ?? `${home}/.simt/typesafe/env`;
+  const path = Deno.env.get("TYPESAFE_ENV_PATH");
+  if (!path) {
+    throw new MissingKeyError(
+      "no model key: set TYPESAFE_API_KEY, or TYPESAFE_ENV_PATH to a file with a TYPESAFE_API_KEY= line",
+    );
+  }
   let text: string;
   try {
     text = Deno.readTextFileSync(path);
@@ -516,11 +523,10 @@ function typesafeKey(home: string): string {
 
 /** {@link OrganiseDeps} from the environment: the only place organise reads it. */
 export function envDeps(o: { account?: string }): OrganiseDeps {
-  const home = Deno.env.get("HOME") ?? ".";
   const ctx = contextFromEnv({ account: o.account, json: true });
   const say = (l: string) => console.error(`  ${l}`);
   return {
-    dataDir: Deno.env.get("GMAIL_ORGANISE_DATA") ?? `${home}/.simt/gmail-api/organise`,
+    dataDir: Deno.env.get("GMAIL_ORGANISE_DATA") ?? `${configDir()}/organise`,
     gmail: () => client(ctx),
     writer: async () =>
       new GuardedWriter(new GmailWriter(await client(ctx), { log: say }), {
@@ -531,7 +537,7 @@ export function envDeps(o: { account?: string }): OrganiseDeps {
       }),
     judge: (model) =>
       new SystemOneJudge({
-        apiKey: typesafeKey(home),
+        apiKey: typesafeKey(),
         model,
         // fallback: an empty TYPESAFE_ENDPOINT means the default endpoint.
         endpoint: Deno.env.get("TYPESAFE_ENDPOINT") || undefined,

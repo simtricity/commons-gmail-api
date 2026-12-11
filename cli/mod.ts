@@ -37,7 +37,7 @@
  *                [--attach <path>]...   (attachments total ≤ 25 MB)
  *                Replies quote the original (--no-quote to leave it out); --reply-all adds
  *                everyone on the original but you; --signature adds your send-as signature.
- *                Creates a draft only. Applied writes append to ~/.simt/gmail-api/writes.log
+ *                Creates a draft only. Applied writes append to <config dir>/writes.log
  *   draft forward --message <id> --to a@b [--cc a@b]... [--bcc a@b]... [--body TEXT]
  *                [--body-file <path>] [--html-file <path>] [--files all|none|a.pdf,b.xlsx]
  *                [--signature]   Forwards as Gmail does (Fwd:, the original's thread and
@@ -63,12 +63,13 @@
  *   -h, --help
  *
  * Environment:
- *   GMAIL_CLIENT_SECRET_PATH   default ~/.simt/gmail-api/client-secret.json
- *   GMAIL_API_CREDENTIALS      default ~/.simt/gmail-api/credentials.json
+ *   GMAIL_API_HOME             config dir; default $XDG_CONFIG_HOME/gmail-api, else ~/.config/gmail-api
+ *   GMAIL_CLIENT_SECRET_PATH   default <config dir>/client-secret.json
+ *   GMAIL_API_CREDENTIALS      default <config dir>/credentials.json
  *   GMAIL_API_CREDENTIALS_MODIFY  read only to migrate the old write sign-in (deprecated)
  *   GMAIL_API_LOOPBACK_PORT    default 8731
  *   GMAIL_NO_BROWSER=1         print the auth URL instead of opening a browser
- *   GMAIL_API_AUTH_LOG         default ~/.simt/gmail-api/auth.log (sign-in events, never tokens)
+ *   GMAIL_API_AUTH_LOG         default <config dir>/auth.log (sign-in events, never tokens)
  */
 
 import { parseArgs } from "@std/cli/parse-args";
@@ -180,7 +181,7 @@ Options:
   --json              Machine-readable output
   -h, --help          This help
 
-Env: GMAIL_CLIENT_SECRET_PATH, GMAIL_API_CREDENTIALS, GMAIL_API_CREDENTIALS_MODIFY, GMAIL_API_LOOPBACK_PORT, GMAIL_NO_BROWSER, GMAIL_API_AUTH_LOG`);
+Env: GMAIL_API_HOME, GMAIL_CLIENT_SECRET_PATH, GMAIL_API_CREDENTIALS, GMAIL_API_CREDENTIALS_MODIFY, GMAIL_API_LOOPBACK_PORT, GMAIL_NO_BROWSER, GMAIL_API_AUTH_LOG`);
 }
 
 if (!command || args.help) {
