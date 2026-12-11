@@ -57,11 +57,12 @@ import type {
 } from "./types.ts";
 
 /**
- * The `From:` header for a choice: absent for the default (Gmail fills the default in, so such a
- * draft is byte-identical to one built before From was chosen), else the send-as entry formatted.
+ * The `From:` header for a choice: always written when there is an address, the default
+ * included, so the draft states the address reported for it rather than leaving Gmail to pick one.
+ * Absent only when the mailbox lists no send-as address at all.
  */
 const fromHeader = (c: FromChoice): string | undefined =>
-  c.reason === "default" || !c.address ? undefined : formatFrom(c.address, c.displayName);
+  c.address ? formatFrom(c.address, c.displayName) : undefined;
 
 /** Labels a `LabelChange` refuses without `allowSystem`, because touching them archives or trashes. */
 export const GUARDED_SYSTEM_LABELS: readonly string[] = ["TRASH", "SPAM", "INBOX"];
@@ -408,10 +409,11 @@ export class GmailWriter {
     let sendAsList: SendAs[] | undefined;
     const sendAsOnce = async () => sendAsList ??= await this.client.listSendAs();
     const writtenFrom = h("From");
-    const from: FromChoice = input.from !== undefined
+    // A draft with no From of its own gets the default written explicitly (rule 5).
+    const from: FromChoice = input.from !== undefined || !writtenFrom
       ? await this.decideFrom(input.from, await sendAsOnce())
-      : { address: writtenFrom ? bareAddress(writtenFrom) : undefined, reason: "kept" };
-    const fromValue = input.from !== undefined ? fromHeader(from) : writtenFrom;
+      : { address: bareAddress(writtenFrom), reason: "kept" };
+    const fromValue = from.reason === "kept" ? writtenFrom : fromHeader(from);
 
     let bodyParts: { text: string; html?: string };
     let quoted: boolean;

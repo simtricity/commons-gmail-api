@@ -270,7 +270,8 @@ For a reply or a forward, the first rule that matches wins:
    its topmost line, which is the mailbox's own delivery address and often an alias itself.
 5. The default send-as address.
 
-A new draft uses `--from` or the default. **`draft update` keeps the draft's From as written**,
+Every draft carries its `From:` header, the default included, so what you open in Gmail is the
+address the command reported. A new draft uses `--from` or the default. **`draft update` keeps the draft's From as written**,
 including one changed by hand in Gmail, unless `--from` is given. With `--signature`, the signature
 is the chosen address's own. The choice is a pure function, `chooseFrom()`, so other tools can use
 the same rules; `buildRawMessage({ from })` writes whatever it is given and checks nothing. The

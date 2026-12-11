@@ -371,7 +371,7 @@ Deno.test("update keeps the draft's From as written, even one changed by hand; -
   assert(textOf(readRaw(moved.message.raw), "text/html")!.includes("<b>Site A</b>"));
 });
 
-Deno.test("a reply that falls to the default writes no From: Gmail fills it in, as before", async () => {
+Deno.test("a reply that falls to the default states it: the default From is written explicitly", async () => {
   const fake = mailbox({
     id: "plain",
     threadId: "tp",
@@ -389,7 +389,20 @@ Deno.test("a reply that falls to the default writes no From: Gmail fills it in, 
     quote: false,
   });
   assertEquals([p.from.address, p.from.reason], ["alias@home.test", "default"]);
-  assertEquals(fromOf(p.message.raw), undefined);
+  assertEquals(fromOf(p.message.raw), "Owner <alias@home.test>");
+});
+
+Deno.test("update of a draft with no From of its own writes the default explicitly", async () => {
+  const fake = mailbox();
+  fake.seedDraft("d8", {
+    id: "m-d8-1",
+    threadId: "t8",
+    headers: { "To": "x@away.test", "Subject": "S" },
+    text: "old",
+  });
+  const p = await fake.writers().writer.buildUpdate({ draftId: "d8", text: "new" });
+  assertEquals([p.from.address, p.from.reason], ["alias@home.test", "default"]);
+  assertEquals(fromOf(p.message.raw), "Owner <alias@home.test>");
 });
 
 Deno.test("guard: the result carries from; the write log holds the reason, never the address", async () => {
