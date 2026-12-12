@@ -11,6 +11,8 @@
  */
 
 import { bodyText, stripHtml } from "./body.ts";
+import { allHeaders } from "./headers.ts";
+import { chooseFrom, type FromChoice, type ThreadMessageFrom } from "./sender.ts";
 import { carryAttachments, existingBody, fileRefs, MAX_ATTACHMENT_BYTES } from "./carry.ts";
 import {
   type BodyTail,
@@ -37,7 +39,7 @@ import {
   GmailApiError,
   InsufficientScopeError,
 } from "./errors.ts";
-import { buildRawMessage, header } from "./mime.ts";
+import { buildRawMessage, formatFrom, header } from "./mime.ts";
 import type {
   Draft,
   DraftInput,
@@ -53,6 +55,14 @@ import type {
   UpdateDraftInput,
   UpdatePlan,
 } from "./types.ts";
+
+/**
+ * The `From:` header for a choice: always written when there is an address, the default
+ * included, so the draft states the address reported for it rather than leaving Gmail to pick one.
+ * Absent only when the mailbox lists no send-as address at all.
+ */
+const fromHeader = (c: FromChoice): string | undefined =>
+  c.address ? formatFrom(c.address, c.displayName) : undefined;
 
 /** Labels a `LabelChange` refuses without `allowSystem`, because touching them archives or trashes. */
 export const GUARDED_SYSTEM_LABELS: readonly string[] = ["TRASH", "SPAM", "INBOX"];
@@ -242,10 +252,42 @@ export class GmailWriter {
     return await this.postDraft(await this.buildDraft(input));
   }
 
-  /** The signature of the address drafts are written from: the default send-as, else the primary. */
-  private signatureFrom(sendAs: SendAs[]): SignatureBlock | null {
-    const from = sendAs.find((a) => a.isDefault) ?? sendAs.find((a) => a.isPrimary);
+  /**
+   * The signature of the address the draft is written from: that send-as entry's own, or (no
+   * address) the default send-as's, else the primary's.
+   */
+  private signatureFrom(sendAs: SendAs[], address?: string): SignatureBlock | null {
+    const from = address
+      ? sendAs.find((a) => bareAddress(a.sendAsEmail) === bareAddress(address))
+      : sendAs.find((a) => a.isDefault) ?? sendAs.find((a) => a.isPrimary);
     return signatureBlock(from?.signature);
+  }
+
+  /**
+   * Choose the From for a draft with {@link chooseFrom}: the given address, else, for a reply or a
+   * forward, from the original and its thread (read as metadata; only sent messages count). Every
+   * writer goes through here, so an unknown address is refused before anything is written.
+   */
+  private async decideFrom(
+    given: string | undefined,
+    sendAs: SendAs[],
+    original?: Message,
+  ): Promise<FromChoice> {
+    let thread: ThreadMessageFrom[] | undefined;
+    if (original?.threadId && given === undefined) {
+      const t = await this.client.getThread(original.threadId, "metadata");
+      thread = (t.messages ?? []).map((m) => ({
+        from: header(m.payload, "From"),
+        labelIds: m.labelIds,
+      }));
+    }
+    return chooseFrom({
+      given,
+      sendAs,
+      primary: await this.client.email(),
+      original: original ? allHeaders(original) : undefined,
+      thread,
+    });
   }
 
   /**
@@ -274,13 +316,16 @@ export class GmailWriter {
         ? () => false
         : (f) => pick.includes(f.filename),
     });
-    const signature = input.signature ? this.signatureFrom(await this.client.listSendAs()) : null;
+    const sendAs = await this.client.listSendAs();
+    const from = await this.decideFrom(input.from, sendAs, orig);
+    const signature = input.signature ? this.signatureFrom(sendAs, from.address) : null;
     const msgId = header(orig.payload, "Message-ID") ?? header(orig.payload, "Message-Id");
     const prior = header(orig.payload, "References")?.split(/\s+/).filter(Boolean) ?? [];
     const to = input.to;
     const cc = input.cc ?? [];
     const bcc = input.bcc ?? [];
     const raw = buildRawMessage({
+      from: fromHeader(from),
       to,
       cc,
       bcc,
@@ -310,6 +355,7 @@ export class GmailWriter {
         totalBytes: carried.totalBytes,
         sha256: carried.sha256,
       },
+      from,
       skippedInline: carried.skippedInline,
       signature: !input.signature ? "off" : signature ? "added" : "none",
     };
@@ -359,6 +405,16 @@ export class GmailWriter {
     const references = h("References")?.split(/\s+/).filter(Boolean);
     const old = existingBody(msg);
 
+    // From: the given address (checked), else the draft's own From as written, never re-inferred.
+    let sendAsList: SendAs[] | undefined;
+    const sendAsOnce = async () => sendAsList ??= await this.client.listSendAs();
+    const writtenFrom = h("From");
+    // A draft with no From of its own gets the default written explicitly (rule 5).
+    const from: FromChoice = input.from !== undefined || !writtenFrom
+      ? await this.decideFrom(input.from, await sendAsOnce())
+      : { address: bareAddress(writtenFrom), reason: "kept" };
+    const fromValue = from.reason === "kept" ? writtenFrom : fromHeader(from);
+
     let bodyParts: { text: string; html?: string };
     let quoted: boolean;
     let signatureOutcome: UpdatePlan["signature"];
@@ -384,7 +440,7 @@ export class GmailWriter {
         }
       }
       const wantSig = input.signature ?? (old.html?.includes('class="gmail_signature"') ?? false);
-      const signature = wantSig ? this.signatureFrom(await this.client.listSendAs()) : null;
+      const signature = wantSig ? this.signatureFrom(await sendAsOnce(), from.address) : null;
       bodyParts = composeBody({
         text: input.text ?? stripHtml(input.html ?? ""),
         html: input.html,
@@ -396,6 +452,7 @@ export class GmailWriter {
     }
 
     const raw = buildRawMessage({
+      from: fromValue,
       to,
       cc,
       bcc,
@@ -414,6 +471,7 @@ export class GmailWriter {
       kept: { count: carried.files.length, sha256: carried.sha256 },
       added: add.length,
       removed: remove.length,
+      from,
       quoted,
       signature: signatureOutcome,
     };
@@ -463,6 +521,7 @@ export class GmailWriter {
     let references: string[] | undefined;
     let threadId: string | undefined;
     let tail: BodyTail | null = null;
+    let original: Message | undefined;
     let sendAs: SendAs[] | undefined;
     const listSendAs = async () => sendAs ??= await this.client.listSendAs();
     if (input.replyToMessageId) {
@@ -472,6 +531,7 @@ export class GmailWriter {
         quote ? "full" : "metadata",
       );
       threadId = orig.threadId;
+      original = orig;
       const msgId = header(orig.payload, "Message-ID") ?? header(orig.payload, "Message-Id");
       inReplyTo = msgId;
       const prior = header(orig.payload, "References")?.split(/\s+/).filter(Boolean) ?? [];
@@ -504,9 +564,11 @@ export class GmailWriter {
         });
       }
     }
-    const signature = input.signature ? await this.signatureFrom(await listSendAs()) : null;
+    const from = await this.decideFrom(input.from, await listSendAs(), original);
+    const signature = input.signature ? this.signatureFrom(await listSendAs(), from.address) : null;
     if (!to.length) throw new Error("createDraft: no recipients (pass `to` or a replyToMessageId)");
     const raw = buildRawMessage({
+      from: fromHeader(from),
       to,
       cc,
       bcc,
@@ -520,6 +582,7 @@ export class GmailWriter {
       message: threadId ? { raw, threadId } : { raw },
       recipients: { to, cc, bcc },
       quoted: tail !== null,
+      from,
       signature: !input.signature ? "off" : signature ? "added" : "none",
     };
   }

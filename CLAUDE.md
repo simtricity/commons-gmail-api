@@ -50,10 +50,13 @@ Specs are **not kept in this repo** and never committed. They live in the worksp
   The library default stays read-only. `logout` without `--yes` only asks: a revoke ends the app's
   whole grant for the user.
 - Never log or echo the client secret, refresh token, or attachment ids in error text.
-- Config lives in `~/.simt/gmail-api/` (workspace convention: `~/.simt/` holds all local tool
-  config). `client-secret.json` is the Desktop-app OAuth client; `credentials.json` the per-mailbox
-  sign-ins (read, labels, drafts). Env overrides: `GMAIL_CLIENT_SECRET_PATH`,
-  `GMAIL_API_CREDENTIALS`; `GMAIL_API_CREDENTIALS_MODIFY` is read only by the migration.
+- Config: the CLI resolves one directory, `GMAIL_API_HOME`, else `~/.simt/gmail-api` (the
+  `~/.simt/<tool>/` convention, kept as the default for the published CLI too by the
+  ruling of 11 Dec 2026). `deno task cli` sets only `TYPESAFE_ENV_PATH` (`~/.simt/typesafe/env`): the
+  CLI reads another tool's key only from env or a named path. `client-secret.json` is the Desktop-app OAuth client; `credentials.json`
+  the per-mailbox sign-ins (read, labels, drafts). Per-file overrides: `GMAIL_CLIENT_SECRET_PATH`,
+  `GMAIL_API_CREDENTIALS`, `GMAIL_API_AUTH_LOG`; `GMAIL_API_CREDENTIALS_MODIFY` is read only by the
+  migration. Tests run with `HOME` at a scratch dir and clear all of these.
 - Loopback port 8731 is claimed in `~/DEV_PORTS.md`.
 - **Do not push, tag, or `deno publish` without explicit go-ahead.** Publishing is by `v*` tag via
   `.github/workflows/publish.yml`. Run the workspace pre-publish leak checklist first.

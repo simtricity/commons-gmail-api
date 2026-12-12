@@ -50,6 +50,8 @@ export const cred = (email: string, scope: string, token = `r-${email}`): OAuthC
 
 /** Every GMAIL_* path override the CLI reads; cleared for this file, restored at the end. */
 const PATH_VARS = [
+  "GMAIL_API_HOME",
+  "XDG_CONFIG_HOME",
   "GMAIL_API_CREDENTIALS",
   "GMAIL_API_CREDENTIALS_MODIFY",
   "GMAIL_CLIENT_SECRET_PATH",

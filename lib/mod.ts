@@ -3,6 +3,7 @@ export * from "./errors.ts";
 export * from "./mime.ts";
 export * from "./compose.ts";
 export * from "./recipients.ts";
+export * from "./sender.ts";
 export * from "./store.ts";
 export * from "./auth.ts";
 export * from "./authlog.ts";

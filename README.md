@@ -1,11 +1,12 @@
 # @simtricity-commons/gmail-api
 
-Typed Deno client + CLI for the Gmail REST API. Loopback OAuth (PKCE) for a Google "Desktop app"
-client, **read-only by default**, thread-level attachment download with a sha256 manifest, and —
-behind a separate, opt-in grant — labels and drafts. Never send, trash or delete.
+Typed Deno client and CLI for the Gmail REST API. Loopback OAuth (PKCE) for a Google "Desktop
+app" client, one sign-in that grants read, labels and drafts, thread-level attachment download with
+a sha256 manifest, replies, forwards and draft edits. It never sends, trashes or deletes mail.
 
-> Unofficial. Not affiliated with or endorsed by Google. Gmail is a trademark of Google LLC. ©
-> Simtricity Limited, MIT.
+> Unofficial. Not affiliated with or endorsed by Google LLC or TypeSafe AI, Inc. Gmail and Google
+> are trademarks of Google LLC. MIT, © Simtricity Limited. Not legal advice: you are responsible
+> for complying with the terms in [Terms, data and your responsibilities](#terms-data-and-your-responsibilities).
 >
 > [Changelog](https://github.com/simtricity/commons-gmail-api/blob/main/CHANGELOG.md) · [Issues](https://github.com/simtricity/commons-gmail-api/issues)
 
@@ -50,6 +51,31 @@ deno task cli logout --yes               # revokes at Google, then deletes local
 
 Add `--json` to any command for machine-readable output. `--account <email>` picks a mailbox when
 more than one is signed in.
+
+## Command line from JSR (0.10.0)
+
+The CLI is published with the library, so it runs without a checkout:
+
+```bash
+deno run \
+  --allow-net=gmail.googleapis.com,oauth2.googleapis.com,accounts.google.com,127.0.0.1 \
+  --allow-read=$HOME/.simt/gmail-api --allow-write=$HOME/.simt/gmail-api \
+  --allow-env --allow-run=open,xdg-open \
+  jsr:@simtricity-commons/gmail-api/cli whoami
+```
+
+Those permissions are enough for every command: Google's Gmail, OAuth and sign-in hosts, the
+loopback address for the sign-in redirect, the config directory, and `open`/`xdg-open` to start
+the browser at `login`. Commands that save files (`attachments fetch --out`, `raw --out`) also need
+read and write on that directory. Setup, once: create a Google Cloud OAuth client of type Desktop
+app with the Gmail API enabled, save its JSON as `client-secret.json` in the config directory, then
+run `login`.
+
+The `organise` verbs are not in the published CLI yet; they run from a checkout
+(`deno task cli organise …`).
+
+The config directory is `~/.simt/gmail-api`; set `GMAIL_API_HOME` to use another. The organise
+verbs read their model key from `TYPESAFE_API_KEY`, or from the file `TYPESAFE_ENV_PATH` names.
 
 ## Is this email genuine? (0.6.0)
 
@@ -219,6 +245,41 @@ Files over Gmail's 25 MB limit are refused with `AttachmentLimitError` before an
 downloaded or written. The write log records recipient counts and file hashes, never addresses
 or filenames.
 
+## Which address a draft comes from (0.10.0)
+
+A mailbox with several "Send mail as" addresses (one per organisation, say) needs each reply to come
+from the right one. Every draft now chooses its From address, and says which and why:
+
+```bash
+deno task cli sendas                                   # the addresses this mailbox can write from
+deno task cli draft create --reply-to 18c9f0a1b2d3e4f5 --body "Paid today."
+#    From: me@site-a.example (same domain as accounts@site-a.example)
+deno task cli draft create --to a@b.example --subject S --body T --from me@site-b.example
+```
+
+For a reply or a forward, the first rule that matches wins:
+
+1. `--from <addr>` (`from` in the library). It must be one of the mailbox's send-as addresses,
+   or the draft is refused (`UnknownSendAsError`); it never falls back to the default.
+2. The address of your own latest **sent** message in the thread. Drafts, trash and spam don't
+   count, so a wrong draft can't steer the next one.
+3. A send-as address the mail was sent to, in `To` or `Cc`.
+4. Your send-as address on the same domain as the address it was sent to (`accounts@site-a…` →
+   `me@site-a…`), then on the same organisation's domain. `Delivered-To` is used here only, never
+   its topmost line, which is the mailbox's own delivery address and often an alias itself.
+5. The default send-as address.
+
+Every draft carries its `From:` header, the default included, so what you open in Gmail is the
+address the command reported. A new draft uses `--from` or the default. **`draft update` keeps the draft's From as written**,
+including one changed by hand in Gmail, unless `--from` is given. With `--signature`, the signature
+is the chosen address's own. The choice is a pure function, `chooseFrom()`, so other tools can use
+the same rules; `buildRawMessage({ from })` writes whatever it is given and checks nothing. The
+write log records the reason, never the address.
+
+Google is ending "Send mail as" for **personal** Gmail accounts in January 2027. Its notice
+says "Gmail-to-Gmail aliases and Google Workspace 'Send as' functionality is not affected", so this
+works for Workspace mailboxes.
+
 ## Organising a mailbox (0.7.0)
 
 `@simtricity-commons/gmail-api/organise` sorts received mail into labels. Each message is decided
@@ -230,11 +291,30 @@ a profile can add schemes of your own, such as one label per project.
 It only ever adds and removes labels inside a scheme's own prefix. Nothing is sent, trashed or
 deleted, and `apply` is a dry run unless you pass `--apply`.
 
-> The decision model is TypeSafe's System One API, used with your own key. Unofficial. Not
-> affiliated with or endorsed by TypeSafe. Any other model can be plugged in through the `Judge`
-> interface.
+> **Data leaves your machine.** For each sampled message, organise sends its From, To, Subject and
+> Date, whether it is a reply or a list mail, and up to `bodyChars` characters of body text (2,000
+> by default), together with your profile's context and questions, to TypeSafe AI, Inc.'s System
+> One API in the United States. TypeSafe's terms apply to your key:
+> [Master Customer Agreement](https://typesafe.ai/legal/mca),
+> [Acceptable Use Policy](https://typesafe.ai/legal/acceptable-use-policy),
+> [Privacy Policy](https://typesafe.ai/legal/privacy-policy) and
+> [Data Processing Addendum](https://typesafe.ai/data-processing).
+>
+> - TypeSafe says it does not train on inputs, but it may derive telemetry from them. Zero
+>   retention is offered to enterprise customers only.
+> - The people who wrote to you are data subjects. Under UK and EU GDPR you are the controller, and
+>   TypeSafe processes in the US under the standard contractual clauses in its Data Processing
+>   Addendum. Use organise on your own or your organisation's mail, with that in mind.
+> - Google's terms: run it only on a mailbox whose owner chose to. Organise's stored findings
+>   (answers, decisions, the sent-mail corpus) fall under the Workspace AI Tools Addendum's 30-day
+>   limit on derived data, so delete old runs. **From 1 February 2027 organise, an AI-driven tool on
+>   the REST API, falls outside that Addendum.** That is why it is not in the published CLI.
+> - Model output can be wrong. `apply` is a dry run unless you pass `--apply`, and only labels
+>   under the scheme's own prefix change. Email text is untrusted input to the model; that scope
+>   limit is the guard.
+> - Any other model can be plugged in through the `Judge` interface, under that provider's terms.
 
-From a fresh `login` (the read grant is enough) to a dry run:
+From a fresh `login` to a dry run:
 
 ```bash
 export TYPESAFE_API_KEY=…                           # or any secrets manager that injects it
@@ -271,11 +351,49 @@ triage; `examples/organise/profile.json` is a starting point. Gmail reads are pa
 within the per-user quota. `examples/organise-triage.ts` drives the same steps from code; the
 library reads no environment, so every path, client and key is passed in.
 
+## Terms, data and your responsibilities
+
+You use your own Google Cloud project and OAuth client, so **you** accept Google's terms for the
+Gmail API: the [Google APIs Terms of Service](https://developers.google.com/terms), the
+[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
+and the [Workspace API User Data and Developer Policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy).
+This package ships no credentials.
+
+- **Your own mailbox, or your own Workspace organisation's:** that is the intended use.
+- **Anyone else's mailboxes:** the Gmail scopes this package uses are restricted. Offering it to
+  other people needs Google's OAuth verification, Limited Use compliance, a security assessment and
+  a privacy policy. This package provides none of those.
+
+What it stores on your disk:
+
+| File | Holds | Mode |
+|---|---|---|
+| `credentials.json` | the sign-in (refresh token) | 0600 |
+| `auth.log` | sign-in events, never tokens | 0600 |
+| `writes.log` | label and draft changes: the mailbox, ids, counts and reasons; never recipients or content | 0600 |
+| files you `attachments fetch` | the attachments you asked for, and a `manifest.json` | your default (umask) |
+| `<id>.eml` from `raw` | whole messages you asked for | 0600 |
+| organise's data directory | sampled envelopes, model answers, decisions, the sent-mail corpus | 0600 |
+
+Keep what a task needs and delete the rest. Google's terms bar keeping permanent copies of API
+data or building databases from it.
+
+**Using it from an AI agent.** From 1 February 2027 Google's
+[Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools) requires access driven
+by an AI model to go through Google's MCP servers, not the REST API this package uses. Until then
+it is allowed. Read the Addendum before you wire this into an agent.
+
+## Licence and dependencies
+
+MIT, © Simtricity Limited. The only runtime dependency is the Deno standard library (`@std/*`,
+MIT). No vendor SDKs.
+
 ## Setup
 
 1. Google Cloud Console → APIs & Services → Credentials → **OAuth client ID, type Desktop app** →
-   download JSON to `~/.simt/gmail-api/client-secret.json` (or point `GMAIL_CLIENT_SECRET_PATH` at
-   it). Enable the Gmail API on the project.
+   download JSON to `client-secret.json` in the config directory (or point
+   `GMAIL_CLIENT_SECRET_PATH` at it). Enable the Gmail API on the project. The config directory is
+   `GMAIL_API_HOME`, else `~/.simt/gmail-api`.
 2. `deno task cli login`. Loopback callback binds `127.0.0.1:8731` (`GMAIL_API_LOOPBACK_PORT` to
    change). Set `GMAIL_NO_BROWSER=1` on a headless box and open the printed URL yourself.
 3. Credentials land in `~/.simt/gmail-api/credentials.json`, mode 0600, one entry per mailbox.

@@ -3,6 +3,8 @@
  * @module
  */
 
+import type { FromChoice } from "./sender.ts";
+
 /** The `installed`/`web` block of a Google Cloud Console OAuth client download. */
 export interface ClientSecret {
   /** OAuth 2.0 client id from the Google Cloud console. */
@@ -334,6 +336,12 @@ export interface DraftInput {
    * of scripts, styles, event handlers and `javascript:` URLs; images are kept.
    */
   signature?: boolean;
+  /**
+   * The send-as address to write from. Must be one of the mailbox's (`UnknownSendAsError`
+   * otherwise). Absent: for a reply, chosen from the original and its thread (`chooseFrom`);
+   * for a new draft, the default.
+   */
+  from?: string;
   /** Files to attach, as bytes. The library never reads paths; callers load the files. */
   attachments?: DraftAttachment[];
 }
@@ -348,6 +356,8 @@ export interface DraftPlan {
   quoted: boolean;
   /** `added`; `none` when asked for but no signature is set; `off` when not asked for. */
   signature: "added" | "none" | "off";
+  /** The From address chosen, and why (see `chooseFrom`). */
+  from: FromChoice;
 }
 
 /** Input for a forward draft. */
@@ -372,6 +382,8 @@ export interface ForwardInput {
   attachments?: "all" | "none" | string[];
   /** Add the send-as signature, as for {@link DraftInput.signature}. */
   signature?: boolean;
+  /** The send-as address to write from; absent: chosen from the original and its thread. */
+  from?: string;
 }
 
 /** What a forward carried from the original. */
@@ -394,6 +406,8 @@ export interface ForwardPlan {
   carried: CarriedSummary;
   /** Inline parts of the original that were not carried (signature logos, pasted images). */
   skippedInline: number;
+  /** The From address chosen, and why (see `chooseFrom`). */
+  from: FromChoice;
   /** As for {@link DraftPlan.signature}. */
   signature: "added" | "none" | "off";
 }
@@ -427,6 +441,8 @@ export interface UpdateDraftInput {
   signature?: boolean;
   /** Refuse with `DraftChangedError` unless the draft's message id is still this. */
   expectMessageId?: string;
+  /** A new send-as address to write from. Absent: the draft's own From is kept as written. */
+  from?: string;
 }
 
 /** An edit built but not yet written. */
@@ -449,6 +465,8 @@ export interface UpdatePlan {
   removed: number;
   /** True when the draft's body holds a quote of the original. */
   quoted: boolean;
+  /** The From address chosen, and why (see `chooseFrom`). */
+  from: FromChoice;
   /** `added` or `none` when a rebuild asked for one; `off` otherwise; `added` when a kept body has one. */
   signature: "added" | "none" | "off";
 }

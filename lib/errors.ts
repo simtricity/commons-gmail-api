@@ -183,3 +183,21 @@ export class DraftChangedError extends Error {
     super(`draft ${draftId} changed since it was read (message ${expected} is now ${actual})`);
   }
 }
+
+/** A From address that is not one of the mailbox's send-as addresses. Nothing was written. */
+export class UnknownSendAsError extends Error {
+  /** Error class name, stable across minification. */
+  override name = "UnknownSendAsError";
+  /**
+   * Build with the address asked for and the ones the mailbox can send as.
+   * @param address The address asked for.
+   * @param known The mailbox's send-as addresses.
+   */
+  constructor(readonly address: string, readonly known: string[]) {
+    super(
+      `${address} is not one of this mailbox's send-as addresses. Known: ${
+        known.join(", ") || "(none)"
+      }`,
+    );
+  }
+}

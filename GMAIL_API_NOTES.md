@@ -118,6 +118,19 @@ Observed while building and testing this client. Vendor behaviour, not ours.
   `/upload/…?uploadType=multipart` endpoint is not needed under the 25 MB send limit. Gmail
   parses RFC 2231 `filename*=UTF-8''…` back into the plain filename, and `attachments.get` on
   the draft's message returns the exact bytes sent.
+- **Draft From** (checked live 2026-12-11, one draft, never sent): `drafts.create` with a
+  `From:` header naming a verified send-as alias keeps it. It read back from `drafts.get` as
+  written, display name included, with only the `DRAFT` label. A `From:` that is not a send-as
+  address was **not** tested; the library refuses one before writing (`UnknownSendAsError`).
+- **`Delivered-To` order:** Gmail returns headers newest first, so the topmost `Delivered-To` is the
+  address this mailbox received the message at. For mail forwarded in from an outside domain, that
+  is a send-as alias of the mailbox, while the address the sender actually wrote to sits in a lower
+  `Delivered-To`. Gmail's own compose window appears to choose the reply From from that topmost
+  line: on one such forwarded invoice it offered the alias the mailbox received at, not the default
+  or the alias on the invoice's domain. `chooseFrom` never takes an exact match from
+  `Delivered-To`, and never uses its topmost line at all.
+- `users.settings.sendAs.list` gives every send-as address with `displayName`, `signature`,
+  `isDefault` and `isPrimary`. The primary (sign-in) address need not be the default.
 - Forwards (observed 2026-11-12, one forward written by Gmail's web Forward, read with
   `read --headers`): the forward carries `In-Reply-To` set to the original's `Message-ID` and
   `References` ending with that same id, and it stays in the **original's thread** (its
@@ -169,3 +182,27 @@ them: the same measurement saw it swing by up to 0.12, enough to flip a label ac
 More options, or richer descriptions of them, lower it further even when the chosen answer
 improves. Gate irreversible actions on Noul probabilities; treat Choice confidence as a soft
 signal. This is why a choice scheme takes the chosen option and never gates on its confidence.
+
+## Terms read (12 Dec 2026)
+
+The terms this package's use was checked against, as read on 12 Dec 2026, so the next review can
+compare:
+
+- Google APIs Terms of Service: https://developers.google.com/terms (no embedded developer
+  credentials in open source, §4(b)(1); no permanent copies or databases of API data, §5(e)(1);
+  no exposing a user's content to third parties without their explicit opt-in, §5(c); no implied
+  endorsement, §6(c)).
+- Google API Services User Data Policy:
+  https://developers.google.com/terms/api-services-user-data-policy (restricted Gmail scopes,
+  Limited Use; apps used only within your own organisation are exempt from the additional
+  requirements).
+- Workspace API User Data and Developer Policy:
+  https://developers.google.com/workspace/workspace-api-user-data-developer-policy.
+- Workspace AI Tools Addendum (dated 24 Nov 2026): https://workspace.google.com/terms/ai-tools
+  (from 1 Feb 2027 AI-driven access goes through Google's MCP servers; a 30-day limit on derived
+  data; no evaluation-dataset building).
+- TypeSafe AI, Inc. (organise only): Master Customer Agreement https://typesafe.ai/legal/mca,
+  Acceptable Use Policy https://typesafe.ai/legal/acceptable-use-policy, Privacy Policy
+  https://typesafe.ai/legal/privacy-policy, Data Processing Addendum
+  https://typesafe.ai/data-processing.
+- Deno standard library (`@std/*`): MIT.
