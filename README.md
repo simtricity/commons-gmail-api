@@ -1,11 +1,12 @@
 # @simtricity-commons/gmail-api
 
-Typed Deno client + CLI for the Gmail REST API. Loopback OAuth (PKCE) for a Google "Desktop app"
-client, **read-only by default**, thread-level attachment download with a sha256 manifest, and —
-behind a separate, opt-in grant — labels and drafts. Never send, trash or delete.
+Typed Deno client and CLI for the Gmail REST API. Loopback OAuth (PKCE) for a Google "Desktop
+app" client, one sign-in that grants read, labels and drafts, thread-level attachment download with
+a sha256 manifest, replies, forwards and draft edits. It never sends, trashes or deletes mail.
 
-> Unofficial. Not affiliated with or endorsed by Google. Gmail is a trademark of Google LLC. ©
-> Simtricity Limited, MIT.
+> Unofficial. Not affiliated with or endorsed by Google LLC or TypeSafe AI, Inc. Gmail and Google
+> are trademarks of Google LLC. MIT, © Simtricity Limited. Not legal advice: you are responsible
+> for complying with the terms in [Terms, data and your responsibilities](#terms-data-and-your-responsibilities).
 >
 > [Changelog](https://github.com/simtricity/commons-gmail-api/blob/main/CHANGELOG.md) · [Issues](https://github.com/simtricity/commons-gmail-api/issues)
 
@@ -290,11 +291,30 @@ a profile can add schemes of your own, such as one label per project.
 It only ever adds and removes labels inside a scheme's own prefix. Nothing is sent, trashed or
 deleted, and `apply` is a dry run unless you pass `--apply`.
 
-> The decision model is TypeSafe's System One API, used with your own key. Unofficial. Not
-> affiliated with or endorsed by TypeSafe. Any other model can be plugged in through the `Judge`
-> interface.
+> **Data leaves your machine.** For each sampled message, organise sends its From, To, Subject and
+> Date, whether it is a reply or a list mail, and up to `bodyChars` characters of body text (2,000
+> by default), together with your profile's context and questions, to TypeSafe AI, Inc.'s System
+> One API in the United States. TypeSafe's terms apply to your key:
+> [Master Customer Agreement](https://typesafe.ai/legal/mca),
+> [Acceptable Use Policy](https://typesafe.ai/legal/acceptable-use-policy),
+> [Privacy Policy](https://typesafe.ai/legal/privacy-policy) and
+> [Data Processing Addendum](https://typesafe.ai/data-processing).
+>
+> - TypeSafe says it does not train on inputs, but it may derive telemetry from them. Zero
+>   retention is offered to enterprise customers only.
+> - The people who wrote to you are data subjects. Under UK and EU GDPR you are the controller, and
+>   TypeSafe processes in the US under the standard contractual clauses in its Data Processing
+>   Addendum. Use organise on your own or your organisation's mail, with that in mind.
+> - Google's terms: run it only on a mailbox whose owner chose to. Organise's stored findings
+>   (answers, decisions, the sent-mail corpus) fall under the Workspace AI Tools Addendum's 30-day
+>   limit on derived data, so delete old runs. **From 1 February 2027 organise, an AI-driven tool on
+>   the REST API, falls outside that Addendum.** That is why it is not in the published CLI.
+> - Model output can be wrong. `apply` is a dry run unless you pass `--apply`, and only labels
+>   under the scheme's own prefix change. Email text is untrusted input to the model; that scope
+>   limit is the guard.
+> - Any other model can be plugged in through the `Judge` interface, under that provider's terms.
 
-From a fresh `login` (the read grant is enough) to a dry run:
+From a fresh `login` to a dry run:
 
 ```bash
 export TYPESAFE_API_KEY=…                           # or any secrets manager that injects it
@@ -330,6 +350,43 @@ rulings, sent-mail capture and one directory per run. With no `profile.json` you
 triage; `examples/organise/profile.json` is a starting point. Gmail reads are paced at 4 a second,
 within the per-user quota. `examples/organise-triage.ts` drives the same steps from code; the
 library reads no environment, so every path, client and key is passed in.
+
+## Terms, data and your responsibilities
+
+You use your own Google Cloud project and OAuth client, so **you** accept Google's terms for the
+Gmail API: the [Google APIs Terms of Service](https://developers.google.com/terms), the
+[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
+and the [Workspace API User Data and Developer Policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy).
+This package ships no credentials.
+
+- **Your own mailbox, or your own Workspace organisation's:** that is the intended use.
+- **Anyone else's mailboxes:** the Gmail scopes this package uses are restricted. Offering it to
+  other people needs Google's OAuth verification, Limited Use compliance, a security assessment and
+  a privacy policy. This package provides none of those.
+
+What it stores on your disk:
+
+| File | Holds | Mode |
+|---|---|---|
+| `credentials.json` | the sign-in (refresh token) | 0600 |
+| `auth.log` | sign-in events, never tokens | 0600 |
+| `writes.log` | label and draft changes: the mailbox, ids, counts and reasons; never recipients or content | 0600 |
+| files you `attachments fetch` | the attachments you asked for, and a `manifest.json` | your default (umask) |
+| `<id>.eml` from `raw` | whole messages you asked for | 0600 |
+| organise's data directory | sampled envelopes, model answers, decisions, the sent-mail corpus | 0600 |
+
+Keep what a task needs and delete the rest. Google's terms bar keeping permanent copies of API
+data or building databases from it.
+
+**Using it from an AI agent.** From 1 February 2027 Google's
+[Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools) requires access driven
+by an AI model to go through Google's MCP servers, not the REST API this package uses. Until then
+it is allowed. Read the Addendum before you wire this into an agent.
+
+## Licence and dependencies
+
+MIT, © Simtricity Limited. The only runtime dependency is the Deno standard library (`@std/*`,
+MIT). No vendor SDKs.
 
 ## Setup
 

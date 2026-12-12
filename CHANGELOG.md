@@ -32,6 +32,7 @@ All notable changes to `@simtricity-commons/gmail-api`. Format follows
 
 ### Changed
 
+- README: terms, data and responsibilities; organise data-sharing notice.
 - **Every draft carries a `From:` header**, the default address included, so the draft states the
   address reported for it rather than leaving Gmail to choose. A draft written by 0.10.0 therefore
   differs from 0.9.0's output by that header; one written to the default address still comes from

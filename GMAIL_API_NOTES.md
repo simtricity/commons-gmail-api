@@ -182,3 +182,27 @@ them: the same measurement saw it swing by up to 0.12, enough to flip a label ac
 More options, or richer descriptions of them, lower it further even when the chosen answer
 improves. Gate irreversible actions on Noul probabilities; treat Choice confidence as a soft
 signal. This is why a choice scheme takes the chosen option and never gates on its confidence.
+
+## Terms read (12 Dec 2026)
+
+The terms this package's use was checked against, as read on 12 Dec 2026, so the next review can
+compare:
+
+- Google APIs Terms of Service: https://developers.google.com/terms (no embedded developer
+  credentials in open source, §4(b)(1); no permanent copies or databases of API data, §5(e)(1);
+  no exposing a user's content to third parties without their explicit opt-in, §5(c); no implied
+  endorsement, §6(c)).
+- Google API Services User Data Policy:
+  https://developers.google.com/terms/api-services-user-data-policy (restricted Gmail scopes,
+  Limited Use; apps used only within your own organisation are exempt from the additional
+  requirements).
+- Workspace API User Data and Developer Policy:
+  https://developers.google.com/workspace/workspace-api-user-data-developer-policy.
+- Workspace AI Tools Addendum (dated 24 Nov 2026): https://workspace.google.com/terms/ai-tools
+  (from 1 Feb 2027 AI-driven access goes through Google's MCP servers; a 30-day limit on derived
+  data; no evaluation-dataset building).
+- TypeSafe AI, Inc. (organise only): Master Customer Agreement https://typesafe.ai/legal/mca,
+  Acceptable Use Policy https://typesafe.ai/legal/acceptable-use-policy, Privacy Policy
+  https://typesafe.ai/legal/privacy-policy, Data Processing Addendum
+  https://typesafe.ai/data-processing.
+- Deno standard library (`@std/*`): MIT.
